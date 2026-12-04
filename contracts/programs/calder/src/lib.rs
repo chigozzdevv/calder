@@ -245,4 +245,16 @@ pub mod calder {
     pub fn top_up_claim_book(ctx: Context<TopUpClaimBook>) -> Result<()> {
         instructions::keeper::topup::top_up_claim_book(ctx)
     }
+
+    pub fn post_fallback_window(ctx: Context<PostFallbackWindow>) -> Result<()> {
+        instructions::keeper::settle::post_fallback_window(ctx)
+    }
+
+    pub fn settle_binary_market(ctx: Context<SettleBinaryMarket>) -> Result<()> {
+        instructions::keeper::settle::settle_binary_market(ctx)
+    }
+
+    pub fn settle_event_market<'info>(ctx: Context<'_, '_, '_, 'info, SettleEventMarket<'info>>) -> Result<()> {
+        instructions::keeper::settle::settle_event_market(ctx)
+    }
 }

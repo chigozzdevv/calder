@@ -252,12 +252,17 @@ pub struct MarketSettled {
     pub market: Pubkey,
     pub yes_fraction: u64,
     pub haircut: u64,
+    /// What the market's claims are paid in all, each side rounded down.
+    pub paid: u64,
+    /// A binary's settlement price, a Pyth mantissa in its feed's precision.
     pub settlement_price: Option<i64>,
 }
 
 #[event]
 pub struct MarketVoided {
     pub market: Pubkey,
+    /// The held premiums its claims are refunded from.
+    pub refunds: u64,
 }
 
 #[event]

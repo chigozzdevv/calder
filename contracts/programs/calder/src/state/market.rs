@@ -1,8 +1,10 @@
 use anchor_lang::prelude::*;
 
+use crate::constants::DURATIONS;
+use crate::errors::CalderError;
 use crate::math::relay::RelayState;
 use crate::math::risk::GroupKey;
-use crate::math::Direction;
+use crate::math::{Direction, MathResult};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum MarketKind {
@@ -147,12 +149,28 @@ pub enum EventPhase {
     Void,
 }
 
-/// A result a resolver or the council posted: the fraction each `yes` share pays at PRICE_SCALE.
+/// An event market's final result as its venue published it (sections 9.7 and 9.8): the fraction
+/// of 1 USDC each `yes` share pays at PRICE_SCALE (`no` pays the rest), or void, which refunds
+/// every claim at cost.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
+pub enum EventResult {
+    Resolved { yes_fraction: u64 },
+    Void,
+}
+
+/// A result a resolver or the council posted.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub struct PostedResult {
-    pub yes_fraction: u64,
+    pub result: EventResult,
     pub posted_at: i64,
     pub poster: Pubkey,
+}
+
+impl PostedResult {
+    /// The end of the dispute window the post opened (section 9.7).
+    pub fn dispute_ends_at(&self) -> MathResult<i64> {
+        self.posted_at.checked_add(DURATIONS.dispute_window).ok_or(CalderError::MathOverflow)
+    }
 }
 
 /// An event market mirroring one venue market (section 9), with its relayer state (section 9.4).

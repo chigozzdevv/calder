@@ -62,4 +62,6 @@ pub enum CalderError {
     NotTriggered,
     #[msg("The market hasn't settled or been voided yet")]
     NotSettled,
+    #[msg("The market's result or settlement isn't at the step this needs")]
+    WrongPhase,
 }
