@@ -1,6 +1,6 @@
 {
   "module": "reserve",
-  "description": "Sections 7.1 to 7.4 on SOL-USD (Pyth exponent −8). Sizes, collateral, reserves, PnL and fees in USDC base units; prices as Pyth mantissas; max moves and margins in basis points; quantity = floor(size × 1e18 ÷ entry). reserveOf: ceil(size × max move). capPrice: long ceil(entry × (1 + max move)), short floor(entry × (1 − max move)). maxMoveLimitBps: min(10 × typical daily move rounded down to a whole percent, 100%). pnl: floor(quantity × move ÷ 1e18), at most the reserve. liquidationPrice: entry ∓ floor((collateral − borrow − ceil(margin × size)) × 1e18 ÷ quantity). settlePosition and liquidate take borrow fees, then PnL, then Calder's and the app's closing fees, then the reward, each capped by what is left.",
+  "description": "Sections 7.1 to 7.4 on SOL-USD (Pyth exponent −8). Sizes, collateral, reserves, PnL and fees in USDC base units; prices as Pyth mantissas; max moves and margins in basis points; quantity = floor(size × 1e18 ÷ entry). reserveOf: ceil(size × max move). capPrice: long ceil(entry × (1 + max move)), short floor(entry × (1 − max move)). capReached: a long's closing price at or above its cap price, a short's at or below it. maxMoveLimitBps: min(10 × typical daily move rounded down to a whole percent, 100%). pnl: floor(quantity × move ÷ 1e18), at most the reserve. liquidationPrice: entry ∓ floor((collateral − borrow − ceil(margin × size)) × 1e18 ÷ quantity). settlePosition and liquidate take borrow fees, then PnL, then Calder's and the app's closing fees, then the reward, each capped by what is left.",
   "cases": [
     {
       "name": "2,500 at 50% max move reserves 1,250",
@@ -189,6 +189,71 @@
       },
       "expected": {
         "capPrice": "1"
+      }
+    },
+    {
+      "name": "path D: a long reaches its cap at $150",
+      "source": "section 21.1 path D",
+      "function": "capReached",
+      "input": {
+        "side": "long",
+        "capPrice": "15000000000",
+        "closingPrice": "15000000000"
+      },
+      "expected": {
+        "reached": true
+      }
+    },
+    {
+      "name": "a long just below its cap price stays open",
+      "source": "section 7.2",
+      "function": "capReached",
+      "input": {
+        "side": "long",
+        "capPrice": "15000000000",
+        "closingPrice": "14999999999"
+      },
+      "expected": {
+        "reached": false
+      }
+    },
+    {
+      "name": "a long past its cap price closes at the cap",
+      "source": "section 21.1 path D",
+      "function": "capReached",
+      "input": {
+        "side": "long",
+        "capPrice": "15000000000",
+        "closingPrice": "16000000000"
+      },
+      "expected": {
+        "reached": true
+      }
+    },
+    {
+      "name": "a short reaches its cap at $50",
+      "source": "section 21.1 path E",
+      "function": "capReached",
+      "input": {
+        "side": "short",
+        "capPrice": "5000000000",
+        "closingPrice": "5000000000"
+      },
+      "expected": {
+        "reached": true
+      }
+    },
+    {
+      "name": "a short just above its cap price stays open",
+      "source": "section 7.2",
+      "function": "capReached",
+      "input": {
+        "side": "short",
+        "capPrice": "5000000000",
+        "closingPrice": "5000000001"
+      },
+      "expected": {
+        "reached": false
       }
     },
     {

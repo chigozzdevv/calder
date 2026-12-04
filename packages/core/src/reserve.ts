@@ -24,6 +24,11 @@ export function capPrice(side: Side, entryPrice: bigint, maxMoveBps: bigint): bi
     : mulDiv(entryPrice, BPS - min(maxMoveBps, BPS), BPS);
 }
 
+/** Section 7.2: the position closes at its cap once its closing price reaches the cap price. */
+export function capReached(side: Side, cap: bigint, closingPrice: bigint): boolean {
+  return side === "long" ? closingPrice >= cap : closingPrice <= cap;
+}
+
 /** Section 7.2: min(10 × typical daily move rounded down to a whole percent, 100%). */
 export function maxMoveLimitBps(typicalDailyMoveBps: bigint): bigint {
   const tenfold = typicalDailyMoveBps * PROTOCOL.maxMoveLimitMultiple;

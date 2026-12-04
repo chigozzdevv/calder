@@ -455,6 +455,12 @@ fn spread_case(function: &str, input: &Value) -> Value {
         "lagSpread" => json!({
             "spread": s(ok(spread::lag_spread(i(&input["d2"]), u(&input["maxPriceAgeSeconds"]), u(&input["secondsToExpiry"])))),
         }),
+        "worstFillPrice" => json!({
+            "worstPrice": s(ok(spread::worst_fill_price(trade(&input["side"]), u(&input["price"]), u(&input["slippageBps"])))),
+        }),
+        "slippageRefusal" => {
+            refusal(spread::slippage_refusal(trade(&input["side"]), u(&input["fillPrice"]), u(&input["worstPrice"])))
+        }
         other => panic!("no adapter for spread.{other}"),
     }
 }
@@ -464,6 +470,9 @@ fn reserve_case(function: &str, input: &Value) -> Value {
         "reserveOf" => json!({ "reserve": s(ok(risk::reserve_of(u(&input["size"]), u(&input["maxMoveBps"])))) }),
         "capPrice" => json!({
             "capPrice": s(ok(risk::cap_price(side(&input["side"]), u(&input["entryPrice"]), u(&input["maxMoveBps"])))),
+        }),
+        "capReached" => json!({
+            "reached": risk::cap_reached(side(&input["side"]), u(&input["capPrice"]), u(&input["closingPrice"])),
         }),
         "maxMoveLimitBps" => json!({ "limitBps": s(ok(risk::max_move_limit_bps(u(&input["typicalDailyMoveBps"])))) }),
         "typicalDailyMoveUpdateAllowed" => json!({

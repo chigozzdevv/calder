@@ -160,10 +160,13 @@ const adapters: Record<string, Record<string, Adapter>> = {
     },
     exposureSpread: (i) => toJson({ spread: core.exposureSpread(B(i.exposure), B(i.cap)) }),
     lagSpread: (i) => toJson({ spread: core.lagSpread(B(i.d2), B(i.maxPriceAgeSeconds), B(i.secondsToExpiry)) }),
+    worstFillPrice: (i) => toJson({ worstPrice: core.worstFillPrice(i.side as TradeSide, B(i.price), B(i.slippageBps)) }),
+    slippageRefusal: (i) => ({ refusal: core.slippageRefusal(i.side as TradeSide, B(i.fillPrice), B(i.worstPrice)) }),
   },
   reserve: {
     reserveOf: (i) => toJson({ reserve: core.reserveOf(B(i.size), B(i.maxMoveBps)) }),
     capPrice: (i) => toJson({ capPrice: core.capPrice(i.side, B(i.entryPrice), B(i.maxMoveBps)) }),
+    capReached: (i) => ({ reached: core.capReached(i.side, B(i.capPrice), B(i.closingPrice)) }),
     maxMoveLimitBps: (i) => toJson({ limitBps: core.maxMoveLimitBps(B(i.typicalDailyMoveBps)) }),
     typicalDailyMoveUpdateAllowed: (i) => ({ allowed: core.typicalDailyMoveUpdateAllowed(B(i.previousBps), B(i.nextBps)) }),
     perpMarketRefusal: (i) => ({ refusal: core.perpMarketRefusal(B(i.maxMoveBps), B(i.limitBps), B(i.maxLeverage), i.tier) }),

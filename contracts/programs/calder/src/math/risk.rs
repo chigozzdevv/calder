@@ -40,6 +40,14 @@ pub fn cap_price(side: Side, entry_price: u128, max_move_bps: u128) -> MathResul
     }
 }
 
+/// Section 7.2: the position closes at its cap once its closing price reaches the cap price.
+pub fn cap_reached(side: Side, cap: u128, closing_price: u128) -> bool {
+    match side {
+        Side::Long => closing_price >= cap,
+        Side::Short => closing_price <= cap,
+    }
+}
+
 /// Section 7.2: min(10 × typical daily move rounded down to a whole percent, 100%).
 pub fn max_move_limit_bps(typical_daily_move_bps: u128) -> MathResult<u128> {
     let tenfold = mul(typical_daily_move_bps, MAX_MOVE_LIMIT_MULTIPLE)?;

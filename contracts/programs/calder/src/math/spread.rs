@@ -1,7 +1,7 @@
 //! Perp prices with the skew spread (section 7.1), and the claim exposure and lag spreads (section 8.4).
 
 use super::odds::{normal_density, SQRT_2_OVER_PI};
-use super::{add, div_up, mul, mul_div_up, sqrt_up, sub, MathResult, Side, BPS, SCALE};
+use super::{add, bps_of, div_up, mul, mul_div_up, sqrt_up, sub, MathResult, Side, TradeSide, BPS, SCALE};
 use crate::constants::CLAIM_EXPOSURE_SPREAD_MAX;
 use crate::errors::CalderError;
 
@@ -51,6 +51,28 @@ pub fn close_price(side: Side, price: u128, conf: u128, skew: u128) -> MathResul
         Side::Long => sell_price(price, conf, skew),
         Side::Short => buy_price(price, conf, skew),
     }
+}
+
+/// Sections 18.1 and 19: the worst fill price an order accepts, the quoted price moved against the
+/// trader by `slippage_bps` and rounded toward the quote. A buy accepts at most it, a sale at least it.
+pub fn worst_fill_price(side: TradeSide, price: u128, slippage_bps: u128) -> MathResult<u128> {
+    let slippage = bps_of(price, slippage_bps)?;
+    match side {
+        TradeSide::Buy => add(price, slippage),
+        TradeSide::Sell => Ok(price.saturating_sub(slippage)),
+    }
+}
+
+/// A buy filled above its worst price, or a sale below it, is refused (section 18.6).
+pub fn slippage_refusal(side: TradeSide, fill_price: u128, worst_price: u128) -> MathResult<()> {
+    let past = match side {
+        TradeSide::Buy => fill_price > worst_price,
+        TradeSide::Sell => fill_price < worst_price,
+    };
+    if past {
+        return Err(CalderError::SlippageExceeded);
+    }
+    Ok(())
 }
 
 /// Sections 8.4 and 9.4: rises linearly from 0 to 1¢ per share as exposure (LP allocation on the

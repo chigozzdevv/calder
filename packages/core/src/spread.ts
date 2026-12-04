@@ -1,6 +1,6 @@
 import { PROTOCOL } from "./tiers.ts";
-import type { Refusal, Side } from "./types.ts";
-import { BPS, SCALE, SQRT_2_OVER_PI, abs, divUp, mulDivUp, normalDensity, sqrtUp } from "./units.ts";
+import type { CalderErrorCode, Refusal, Side, TradeSide } from "./types.ts";
+import { BPS, SCALE, SQRT_2_OVER_PI, abs, bpsOf, divUp, max, mulDivUp, normalDensity, sqrtUp } from "./units.ts";
 
 /**
  * Section 7.1: price × maxSkewSpreadBps × |net size after the trade| ÷ feed net cap, in the feed's
@@ -37,6 +37,21 @@ export function openPrice(side: Side, price: bigint, conf: bigint, skew: bigint)
 /** The closing price: closing a long is a sale and closing a short a purchase. */
 export function closePrice(side: Side, price: bigint, conf: bigint, skew: bigint): bigint {
   return side === "long" ? sellPrice(price, conf, skew) : buyPrice(price, conf, skew);
+}
+
+/**
+ * Sections 18.1 and 19: the worst fill price an order accepts, the quoted price moved against the
+ * trader by slippageBps and rounded toward the quote. A buy accepts at most it, a sale at least it.
+ */
+export function worstFillPrice(side: TradeSide, price: bigint, slippageBps: bigint): bigint {
+  const slippage = bpsOf(price, slippageBps);
+  return side === "buy" ? price + slippage : max(price - slippage, 0n);
+}
+
+/** A buy filled above its worst price, or a sale below it, is refused (section 18.6). */
+export function slippageRefusal(side: TradeSide, fillPrice: bigint, worstPrice: bigint): CalderErrorCode | null {
+  const past = side === "buy" ? fillPrice > worstPrice : fillPrice < worstPrice;
+  return past ? "SlippageExceeded" : null;
 }
 
 /**
