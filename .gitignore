@@ -1,5 +1,6 @@
 node_modules
 research/scripts/node_modules
+.pnpm-store/
 
 dist/
 .next/
@@ -10,6 +11,7 @@ next-env.d.ts
 contracts/target/
 contracts/.anchor/
 test-ledger/
+**/*.rs.bk
 
 .env
 .env.*
@@ -18,3 +20,5 @@ test-ledger/
 .DS_Store
 *.log
 coverage/
+
+.agents/
