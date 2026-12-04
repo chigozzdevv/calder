@@ -849,6 +849,10 @@ fn claim_pricing_case(function: &str, input: &Value) -> Value {
                 "maxCost": s(ok(odds::max_cost(cost, u(&input["slippageBps"])))),
             })
         }
+        "claimPayout" => {
+            let payout = ok(odds::claim_payout(outcome(&input["outcome"]), u(&input["shares"]), u(&input["yesFraction"])));
+            json!({ "payout": s(payout), "paid": s(ok(waterfall::after_haircut(payout, u(&input["haircut"])))) })
+        }
         "tradingCutoffRefusal" => refusal(odds::trading_cutoff_refusal(i64_of(&input["now"]), i64_of(&input["expiresAt"]))),
         "binaryExpiryRefusal" => refusal(odds::binary_expiry_refusal(i64_of(&input["createdAt"]), i64_of(&input["expiresAt"]))),
         other => panic!("no adapter for claim-pricing.{other}"),

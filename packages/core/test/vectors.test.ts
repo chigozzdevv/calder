@@ -367,6 +367,10 @@ const adapters: Record<string, Record<string, Adapter>> = {
       const cost = core.claimCost(B(i.shares), B(i.price));
       return toJson({ cost, proceeds: core.claimProceeds(B(i.shares), B(i.price)), maxCost: core.maxCost(cost, B(i.slippageBps)) });
     },
+    claimPayout: (i) => {
+      const payout = core.claimPayout(i.outcome, B(i.shares), B(i.yesFraction));
+      return toJson({ payout, paid: core.afterHaircut(payout, B(i.haircut)) });
+    },
     tradingCutoffRefusal: (i) => ({ refusal: core.tradingCutoffRefusal(B(i.now), B(i.expiresAt)) }),
     binaryExpiryRefusal: (i) => ({ refusal: core.binaryExpiryRefusal(B(i.createdAt), B(i.expiresAt)) }),
   },

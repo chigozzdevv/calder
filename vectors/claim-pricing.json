@@ -1,6 +1,6 @@
 {
   "module": "claim-pricing",
-  "description": "Sections 8.4, 8.10, 9.4 and 9.9. Prices, bids and asks are USDC per share at 1e6; fair odds, markup and spreads at 1e18 per share. markup = min(max(1¢, ceil(2% × fair)), ceil((1 − fair) ÷ 2)). eventClaimPrice and binaryClaimPrice return { fairOdds, markup, exposureSpread, lagSpread, price }: a buy is ceil(fair + markup + exposure + lag) and a sale floor(fair − exposure − lag), at least 0. Binary inputs are Pyth mantissas (exponent −8), σ at 1e18 and the exposure and cap in USDC base units. claimAmounts: cost = ceil(shares × price), proceeds = floor(shares × price), maxCost = cost + floor(cost × slippageBps), shares in 6-decimal base units.",
+  "description": "Sections 8.4, 8.10, 9.4 and 9.9. Prices, bids and asks are USDC per share at 1e6; fair odds, markup and spreads at 1e18 per share. markup = min(max(1¢, ceil(2% × fair)), ceil((1 − fair) ÷ 2)). eventClaimPrice and binaryClaimPrice return { fairOdds, markup, exposureSpread, lagSpread, price }: a buy is ceil(fair + markup + exposure + lag) and a sale floor(fair − exposure − lag), at least 0. Binary inputs are Pyth mantissas (exponent −8), σ at 1e18 and the exposure and cap in USDC base units. claimAmounts: cost = ceil(shares × price), proceeds = floor(shares × price), maxCost = cost + floor(cost × slippageBps), shares in 6-decimal base units. claimPayout: payout = floor(shares × yesFraction) for yes and floor(shares × (1 − yesFraction)) for no, yesFraction at 1e6, and paid = payout − ceil(payout × haircut), haircut at 1e18.",
   "cases": [
     {
       "name": "markup on 5% is 1 cent",
@@ -493,6 +493,129 @@
         "proceeds": "0",
         "maxCost": "1"
       }
+    },
+    {
+      "name": "a winning yes claim of 1,000 shares redeems for 1,000",
+      "source": "sections 8.10 and 21.2 path A",
+      "function": "claimPayout",
+      "input": {
+        "outcome": "yes",
+        "shares": "1000000000",
+        "yesFraction": "1000000",
+        "haircut": "0"
+      },
+      "expected": {
+        "payout": "1000000000",
+        "paid": "1000000000"
+      },
+      "specFigures": [
+        {
+          "field": "payout",
+          "figure": "1000",
+          "scale": 6
+        },
+        {
+          "field": "paid",
+          "figure": "1000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a no claim on a yes result receives nothing",
+      "source": "sections 8.10 and 9.9",
+      "function": "claimPayout",
+      "input": {
+        "outcome": "no",
+        "shares": "1000000000",
+        "yesFraction": "1000000",
+        "haircut": "0"
+      },
+      "expected": {
+        "payout": "0",
+        "paid": "0"
+      }
+    },
+    {
+      "name": "a 50-50 split pays 500 on 1,000 yes shares",
+      "source": "sections 9.7 and 21.2 path D",
+      "function": "claimPayout",
+      "input": {
+        "outcome": "yes",
+        "shares": "1000000000",
+        "yesFraction": "500000",
+        "haircut": "0"
+      },
+      "expected": {
+        "payout": "500000000",
+        "paid": "500000000"
+      },
+      "specFigures": [
+        {
+          "field": "payout",
+          "figure": "500",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "the no side of a 30-70 split pays 70 cents a share",
+      "source": "section 9.7",
+      "function": "claimPayout",
+      "input": {
+        "outcome": "no",
+        "shares": "1000000000",
+        "yesFraction": "300000",
+        "haircut": "0"
+      },
+      "expected": {
+        "payout": "700000000",
+        "paid": "700000000"
+      },
+      "specFigures": [
+        {
+          "field": "payout",
+          "figure": "700",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a split payout rounds down",
+      "source": "section 9.9, rounding",
+      "function": "claimPayout",
+      "input": {
+        "outcome": "yes",
+        "shares": "7",
+        "yesFraction": "333333",
+        "haircut": "0"
+      },
+      "expected": {
+        "payout": "2",
+        "paid": "2"
+      }
+    },
+    {
+      "name": "a 10% pro-rata cut on a winning claim",
+      "source": "sections 8.5 and 12.4 step 5",
+      "function": "claimPayout",
+      "input": {
+        "outcome": "yes",
+        "shares": "1000000000",
+        "yesFraction": "1000000",
+        "haircut": "100000000000000000"
+      },
+      "expected": {
+        "payout": "1000000000",
+        "paid": "900000000"
+      },
+      "specFigures": [
+        {
+          "field": "paid",
+          "figure": "900",
+          "scale": 6
+        }
+      ]
     },
     {
       "name": "binds stop 5 minutes before expiry",

@@ -273,6 +273,20 @@ pub fn claim_proceeds(shares: u128, price: u128) -> MathResult<u128> {
     mul_div(shares, price, PRICE_SCALE)
 }
 
+/// Sections 8.1, 9.7 and 9.9: what `shares` of an outcome pay at settlement before any pro-rata
+/// cut, rounded down. Each `yes` share pays `yes_fraction` at PRICE_SCALE (1 USDC on a `yes`
+/// result, 0 on `no`, the fraction of a split) and each `no` share the rest.
+pub fn claim_payout(outcome: Outcome, shares: u128, yes_fraction: u128) -> MathResult<u128> {
+    if yes_fraction > PRICE_SCALE {
+        return Err(CalderError::InvalidAmount);
+    }
+    let fraction = match outcome {
+        Outcome::Yes => yes_fraction,
+        Outcome::No => PRICE_SCALE - yes_fraction,
+    };
+    mul_div(shares, fraction, PRICE_SCALE)
+}
+
 /// A quote's max cost: the cost plus `slippage_bps` of it, rounded down.
 pub fn max_cost(cost: u128, slippage_bps: u128) -> MathResult<u128> {
     add(cost, bps_of(cost, slippage_bps)?)

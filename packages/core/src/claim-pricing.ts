@@ -100,6 +100,16 @@ export function claimProceeds(shares: bigint, price: bigint): bigint {
   return mulDiv(shares, price, PRICE_SCALE);
 }
 
+/**
+ * Sections 8.1, 9.7 and 9.9: what shares of an outcome pay at settlement before any pro-rata cut, rounded down.
+ * Each `yes` share pays yesFraction at PRICE_SCALE (1 USDC on a `yes` result, 0 on `no`, the fraction of a split)
+ * and each `no` share the rest.
+ */
+export function claimPayout(outcome: Outcome, shares: bigint, yesFraction: bigint): bigint {
+  if (yesFraction < 0n || yesFraction > PRICE_SCALE) throw new RangeError("yesFraction must be between 0 and 1 USDC per share");
+  return mulDiv(shares, outcome === "yes" ? yesFraction : PRICE_SCALE - yesFraction, PRICE_SCALE);
+}
+
 /** A quote's maxCost: cost plus slippageBps of it, rounded down. */
 export function maxCost(cost: bigint, slippageBps: bigint): bigint {
   return cost + bpsOf(cost, slippageBps);
