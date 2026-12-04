@@ -1,0 +1,25 @@
+[toolchain]
+anchor_version = "0.31.1"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+calder = "9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1"
+
+[programs.devnet]
+calder = "9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1"
+
+[programs.testnet]
+calder = "9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1"
+
+[programs.mainnet]
+calder = "9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "node --test tests/*.test.ts"
