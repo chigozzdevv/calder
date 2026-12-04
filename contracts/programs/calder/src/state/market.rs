@@ -4,7 +4,7 @@ use crate::constants::DURATIONS;
 use crate::errors::CalderError;
 use crate::math::relay::RelayState;
 use crate::math::risk::GroupKey;
-use crate::math::{Direction, MathResult};
+use crate::math::{Direction, MathResult, PRICE_SCALE};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum MarketKind {
@@ -156,6 +156,16 @@ pub enum EventPhase {
 pub enum EventResult {
     Resolved { yes_fraction: u64 },
     Void,
+}
+
+impl EventResult {
+    /// A resolved result pays at most 1 USDC per share.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            EventResult::Resolved { yes_fraction } => u128::from(*yes_fraction) <= PRICE_SCALE,
+            EventResult::Void => true,
+        }
+    }
 }
 
 /// A result a resolver or the council posted.

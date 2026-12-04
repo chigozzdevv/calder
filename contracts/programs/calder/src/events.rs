@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 
 use crate::math::{Outcome, Side};
-use crate::state::{BondRole, MarketKind};
+use crate::state::{BondRole, EventResult, MarketKind};
 
 // Admin and registry (section 17).
 
@@ -214,7 +214,7 @@ pub struct ClaimRedeemed {
 pub struct ResultPosted {
     pub market: Pubkey,
     pub poster: Pubkey,
-    pub yes_fraction: u64,
+    pub result: EventResult,
     pub by_council: bool,
 }
 
@@ -222,6 +222,8 @@ pub struct ResultPosted {
 pub struct VenueChangePosted {
     pub market: Pubkey,
     pub resolver: Pubkey,
+    pub venue_closes_at: i64,
+    /// Calder's trading close after the change.
     pub closes_at: i64,
 }
 
@@ -236,7 +238,7 @@ pub struct ResultDisputed {
 pub struct DisputeDecided {
     pub market: Pubkey,
     pub upheld: bool,
-    pub yes_fraction: u64,
+    pub result: EventResult,
 }
 
 #[event]

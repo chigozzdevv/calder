@@ -8,8 +8,9 @@ pub mod math;
 pub mod state;
 
 pub use instructions::*;
+use math::relay::VenueTrades;
 use math::Direction;
-use state::ChangeAction;
+use state::{ChangeAction, EventResult};
 
 declare_id!("9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1");
 
@@ -256,5 +257,39 @@ pub mod calder {
 
     pub fn settle_event_market<'info>(ctx: Context<'_, '_, '_, 'info, SettleEventMarket<'info>>) -> Result<()> {
         instructions::keeper::settle::settle_event_market(ctx)
+    }
+
+    pub fn post_result(ctx: Context<ResolverPost>, result: EventResult) -> Result<()> {
+        instructions::keeper::resolve::post_result(ctx, result)
+    }
+
+    pub fn post_venue_change(ctx: Context<ResolverPost>, venue_closes_at: Option<i64>) -> Result<()> {
+        instructions::keeper::resolve::post_venue_change(ctx, venue_closes_at)
+    }
+
+    pub fn dispute_result(ctx: Context<DisputeResult>) -> Result<()> {
+        instructions::keeper::dispute::dispute_result(ctx)
+    }
+
+    pub fn decide_dispute<'info>(
+        ctx: Context<'_, '_, '_, 'info, DecideDispute<'info>>,
+        venue_result: EventResult,
+    ) -> Result<()> {
+        instructions::council::decide::decide_dispute(ctx, venue_result)
+    }
+
+    pub fn council_post_result<'info>(
+        ctx: Context<'_, '_, '_, 'info, CouncilPostResult<'info>>,
+        result: EventResult,
+    ) -> Result<()> {
+        instructions::council::post::council_post_result(ctx, result)
+    }
+
+    pub fn void_event_market<'info>(ctx: Context<'_, '_, '_, 'info, VoidEventMarket<'info>>) -> Result<()> {
+        instructions::council::void::void_event_market(ctx)
+    }
+
+    pub fn cut_relayer_bond(ctx: Context<CutRelayerBond>, update: SignedUpdate, trades: Option<VenueTrades>) -> Result<()> {
+        instructions::council::cut::cut_relayer_bond(ctx, update, trades)
     }
 }
