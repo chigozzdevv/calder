@@ -58,4 +58,6 @@ pub enum CalderError {
     InvalidAmount,
     #[msg("The queued change's delay isn't over")]
     ChangeNotReady,
+    #[msg("The position hasn't reached its liquidation, cap or auto-renewal trigger")]
+    NotTriggered,
 }

@@ -195,4 +195,16 @@ pub mod calder {
     ) -> Result<()> {
         instructions::perps::update::update_position(ctx, settings, approval)
     }
+
+    pub fn liquidate_position(ctx: Context<LiquidatePosition>) -> Result<()> {
+        instructions::keeper::liquidate::liquidate_position(ctx)
+    }
+
+    pub fn cap_position(ctx: Context<CapPosition>) -> Result<()> {
+        instructions::keeper::cap::cap_position(ctx)
+    }
+
+    pub fn auto_renew_position(ctx: Context<AutoRenewPosition>) -> Result<()> {
+        instructions::keeper::renew::auto_renew_position(ctx)
+    }
 }

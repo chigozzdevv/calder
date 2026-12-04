@@ -11,6 +11,7 @@ pub mod relayers;
 // next to it, at the crate root.
 pub use admin::{feeds::*, pause::*, protocol::*, timelock::*, venues::*};
 pub use apps::{markets::*, register::*, tags::*, update::*};
+pub use keeper::{cap::*, liquidate::*, renew::*};
 pub use perps::{adjust::*, bind::*, close::*, renew::*, update::*};
 pub use perps::{Adjustment, BindApproval, PerpOrder, PositionSettings, SignerApproval};
 pub use pools::{complete::*, deposit::*, withdraw::*};
