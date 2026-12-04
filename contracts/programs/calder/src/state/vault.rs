@@ -1,9 +1,21 @@
 use anchor_lang::prelude::*;
 
 use super::market::MarkValues;
+use super::reserve::SharedReserve;
 use super::withdrawal::WithdrawalQueue;
 use crate::constants::MARK_FRESH_SECONDS;
 use crate::errors::CalderError;
+use crate::math::fees::{borrow_rate_per_hour, roll_index, utilization};
+use crate::math::{add, positive_part, signed, signed_add};
+
+/// A pool's value for whoever leaves and for whoever enters (section 12.7), never below zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PoolValues {
+    /// Stale markets at their largest possible loss.
+    pub withdraw: u128,
+    /// Stale markets at their largest possible gain.
+    pub deposit: u128,
+}
 
 /// Marks counted for one pool's share price over ten-second windows of mark time (section 12.7).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace)]
@@ -91,6 +103,16 @@ impl MarkTotals {
         }
         Ok((withdraw, deposit))
     }
+
+    /// A pool's capital plus its markets' latest marks at `now`.
+    pub fn pool_values(&self, capital: u128, now: i64) -> Result<PoolValues> {
+        let (withdraw, deposit) = self.values_at(now)?;
+        let capital = signed(capital)?;
+        Ok(PoolValues {
+            withdraw: positive_part(signed_add(capital, i128::from(withdraw))?),
+            deposit: positive_part(signed_add(capital, i128::from(deposit))?),
+        })
+    }
 }
 
 /// The shared LP vault (sections 7.5, 11.5 and 14.1). Seeds: ["vault"]. Its USDC sits in the token
@@ -125,4 +147,30 @@ impl Vault {
     pub const TOKENS_SEED: &'static [u8] = b"vault-tokens";
     pub const SHARE_MINT_SEED: &'static [u8] = b"shares";
     pub const LOCKED_SHARES_SEED: &'static [u8] = b"locked-shares";
+
+    pub fn values(&self, now: i64) -> Result<PoolValues> {
+        self.marks.pool_values(u128::from(self.lp_capital), now)
+    }
+
+    /// The vault's value for caps, utilization and bonds: stale markets at their largest possible
+    /// loss, so no limit grows on a gain a fresh mark hasn't confirmed.
+    pub fn value(&self, now: i64) -> Result<u128> {
+        Ok(self.values(now)?.withdraw)
+    }
+
+    /// Section 11.5: every feed's net worst case plus the shared reserve at no less than the lock.
+    pub fn reserves(&self, shared_reserve: &SharedReserve) -> Result<u128> {
+        Ok(add(u128::from(self.positions_worst_case), u128::from(shared_reserve.counted()))?)
+    }
+
+    /// Section 7.5: rolls the borrow index forward at the utilization before the caller's change.
+    pub fn roll_borrow_index(&mut self, shared_reserve: &SharedReserve, now: i64) -> Result<()> {
+        if now <= self.borrow_rolled_at {
+            return Ok(());
+        }
+        let rate = borrow_rate_per_hour(utilization(self.reserves(shared_reserve)?, self.value(now)?)?)?;
+        self.borrow_index = roll_index(self.borrow_index, rate, now - self.borrow_rolled_at)?;
+        self.borrow_rolled_at = now;
+        Ok(())
+    }
 }

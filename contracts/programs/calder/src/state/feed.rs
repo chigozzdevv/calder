@@ -157,6 +157,7 @@ pub struct Feed {
 
 impl Feed {
     pub const SEED: &'static [u8] = b"feed";
+    pub const MAX_SYMBOL_LEN: usize = 16;
 
     /// The vault's net size on the feed: longs minus shorts across every app.
     pub fn net_size(&self) -> i128 {

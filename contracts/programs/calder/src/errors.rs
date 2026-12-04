@@ -54,6 +54,8 @@ pub enum CalderError {
     MathOverflow,
     #[msg("An account doesn't match the one the instruction needs")]
     InvalidAccount,
-    #[msg("An amount is zero, out of range or more than the cover or account holds")]
+    #[msg("An amount or value is zero, out of range or more than the cover or account holds")]
     InvalidAmount,
+    #[msg("The queued change's delay isn't over")]
+    ChangeNotReady,
 }

@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use super::vault::MarkTotals;
+use super::vault::{MarkTotals, PoolValues};
 use super::withdrawal::WithdrawalQueue;
 
 /// One app's backing pool (section 14.2). Seeds: ["backing", app]. Backers hold the app's backing
@@ -23,4 +23,9 @@ impl Backing {
     pub const SEED: &'static [u8] = b"backing";
     pub const MINT_SEED: &'static [u8] = b"backing-mint";
     pub const LOCKED_SEED: &'static [u8] = b"locked-backing";
+
+    /// The backing token's pool value: the app's backing plus its markets' latest backer marks.
+    pub fn values(&self, backing: u128, now: i64) -> Result<PoolValues> {
+        self.marks.pool_values(backing, now)
+    }
 }
