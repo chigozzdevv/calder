@@ -1,9 +1,11 @@
 //! Where money goes: a closing position's collateral (sections 7.3, 7.4 and 24.3), the app
-//! ledger's gains and loss order (sections 12.3 and 12.4), claim sales and pro-rata cuts.
+//! ledger's gains and loss order (sections 12.3 and 12.4), claim sales, claim settlements and
+//! pro-rata cuts.
 
 use anchor_lang::prelude::*;
 
-use super::{add, bps_of_up, mul_div, mul_div_up, sub, MathResult, SCALE};
+use super::odds::claim_payout;
+use super::{add, bps_of_up, mul_div, mul_div_up, sub, MathResult, Outcome, SCALE};
 use crate::constants::{LIQUIDATION_FEE_BPS, MIN_BACKING_TO_LEAVE_REDUCE_ONLY};
 use crate::errors::CalderError;
 
@@ -124,6 +126,54 @@ pub fn pro_rata_haircut(owed: u128, available: u128) -> MathResult<u128> {
 /// What a winner owed `amount` receives after the haircut, rounded down.
 pub fn after_haircut(amount: u128, haircut: u128) -> MathResult<u128> {
     sub(amount, mul_div_up(amount, haircut, SCALE)?)
+}
+
+/// One claim market at settlement, in USDC base units and shares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClaimSettlementInput {
+    pub yes_shares: u128,
+    pub no_shares: u128,
+    /// What each `yes` share pays at PRICE_SCALE; each `no` share pays the rest.
+    pub yes_fraction: u128,
+    /// The market's held premiums.
+    pub premiums: u128,
+    /// What can pay beyond the premiums: the app's backing and fee reserve, and the claim book's
+    /// shared reserve.
+    pub backing: u128,
+    pub fee_reserve: u128,
+    pub shared_reserve: u128,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClaimSettlement {
+    /// What the market's claims pay before any cut.
+    pub owed: u128,
+    /// The pro-rata cut at SCALE.
+    pub haircut: u128,
+    /// What the claims are paid after the cut, each side rounded down.
+    pub paid: u128,
+    pub trading_gain: u128,
+    pub trading_loss: u128,
+}
+
+/// Sections 8.5, 12.3 and 12.4 at a claim market's settlement: its premiums pay its winners first,
+/// then the app's backing, its fee reserve and LPs from the shared reserve, and only beyond all of
+/// them is every winner cut pro rata (step 5). Premiums above what is paid are a trading gain, and
+/// what is paid above the premiums a trading loss.
+pub fn settle_claims(input: &ClaimSettlementInput) -> MathResult<ClaimSettlement> {
+    let owed_yes = claim_payout(Outcome::Yes, input.yes_shares, input.yes_fraction)?;
+    let owed_no = claim_payout(Outcome::No, input.no_shares, input.yes_fraction)?;
+    let owed = add(owed_yes, owed_no)?;
+    let available = add(add(add(input.premiums, input.backing)?, input.fee_reserve)?, input.shared_reserve)?;
+    let haircut = pro_rata_haircut(owed, available)?;
+    let paid = add(after_haircut(owed_yes, haircut)?, after_haircut(owed_no, haircut)?)?;
+    Ok(ClaimSettlement {
+        owed,
+        haircut,
+        paid,
+        trading_gain: input.premiums.saturating_sub(paid),
+        trading_loss: paid.saturating_sub(input.premiums),
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,3 +1,4 @@
+import { claimPayout } from "./claim-pricing.ts";
 import { PROTOCOL } from "./tiers.ts";
 import { SCALE, min, mulDiv, mulDivUp } from "./units.ts";
 
@@ -116,4 +117,49 @@ export function proRataHaircut(owed: bigint, available: bigint): bigint {
 /** What a winner owed `amount` receives after the haircut, rounded down. */
 export function afterHaircut(amount: bigint, haircut: bigint): bigint {
   return amount - mulDivUp(amount, haircut, SCALE);
+}
+
+export interface ClaimSettlementInput {
+  yesShares: bigint;
+  noShares: bigint;
+  /** What each `yes` share pays at PRICE_SCALE; each `no` share pays the rest. */
+  yesFraction: bigint;
+  /** The market's held premiums. */
+  premiums: bigint;
+  /** What can pay beyond the premiums: the app's backing and fee reserve, and the claim book's shared reserve. */
+  backing: bigint;
+  feeReserve: bigint;
+  sharedReserve: bigint;
+}
+
+export interface ClaimSettlement {
+  /** What the market's claims pay before any cut. */
+  owed: bigint;
+  /** The pro-rata cut at SCALE. */
+  haircut: bigint;
+  /** What the claims are paid after the cut, each side rounded down. */
+  paid: bigint;
+  tradingGain: bigint;
+  tradingLoss: bigint;
+}
+
+/**
+ * Sections 8.5, 12.3 and 12.4 at a claim market's settlement: its premiums pay its winners first,
+ * then the app's backing, its fee reserve and LPs from the shared reserve, and only beyond all of
+ * them is every winner cut pro rata (step 5). Premiums above what is paid are a trading gain, and
+ * what is paid above the premiums a trading loss.
+ */
+export function settleClaims(input: ClaimSettlementInput): ClaimSettlement {
+  const owedYes = claimPayout("yes", input.yesShares, input.yesFraction);
+  const owedNo = claimPayout("no", input.noShares, input.yesFraction);
+  const owed = owedYes + owedNo;
+  const haircut = proRataHaircut(owed, input.premiums + input.backing + input.feeReserve + input.sharedReserve);
+  const paid = afterHaircut(owedYes, haircut) + afterHaircut(owedNo, haircut);
+  return {
+    owed,
+    haircut,
+    paid,
+    tradingGain: input.premiums > paid ? input.premiums - paid : 0n,
+    tradingLoss: paid > input.premiums ? paid - input.premiums : 0n,
+  };
 }

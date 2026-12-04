@@ -7,8 +7,8 @@ use super::{
     HALF_SCALE, PRICE_SCALE, SCALE, SECONDS_PER_YEAR,
 };
 use crate::constants::{
-    CLAIM_MARKUP_BPS, CLAIM_MARKUP_MIN, MIN_BINARY_DURATION_SECONDS, PRE_EXPIRY_CUTOFF_SECONDS, VOLATILITY_DAILY_BPS,
-    VOLATILITY_UPDATE_BPS,
+    CLAIM_MARKUP_BPS, CLAIM_MARKUP_MIN, MAX_DOWN_SLOTS_RATIO, MIN_BINARY_DURATION_SECONDS, PRE_EXPIRY_CUTOFF_SECONDS,
+    TWAP_WINDOW_SECONDS, VOLATILITY_DAILY_BPS, VOLATILITY_UPDATE_BPS,
 };
 use crate::errors::CalderError;
 
@@ -306,6 +306,34 @@ pub fn binary_expiry_refusal(created_at: i64, expires_at: i64) -> MathResult<()>
         return Err(CalderError::ExpiryTooSoon);
     }
     Ok(())
+}
+
+/// Section 8.9: the window a TWAP update can settle a binary on. It must be 60 seconds long, end at
+/// the expiry or a whole number k of 60-second steps after it, and have a down_slots_ratio of at
+/// most 100,000 of 1,000,000. Returns k: 0 for the window ending at expiry, k ≥ 1 for a fallback
+/// window. Any other window is StaleOracle.
+pub fn settlement_window(expires_at: i64, start_time: i64, end_time: i64, down_slots_ratio: u32) -> MathResult<u64> {
+    let after_expiry = end_time.checked_sub(expires_at).ok_or(CalderError::StaleOracle)?;
+    let valid = end_time.checked_sub(start_time) == Some(TWAP_WINDOW_SECONDS)
+        && down_slots_ratio <= MAX_DOWN_SLOTS_RATIO
+        && after_expiry >= 0
+        && after_expiry % TWAP_WINDOW_SECONDS == 0;
+    if !valid {
+        return Err(CalderError::StaleOracle);
+    }
+    Ok((after_expiry / TWAP_WINDOW_SECONDS).unsigned_abs())
+}
+
+/// Sections 8.9 and 24.3: what each `yes` share of a binary pays on its settlement price, at
+/// PRICE_SCALE: all of 1 USDC above the strike for "above" and below it for "below", nothing
+/// otherwise. A price exactly at the strike pays `no`.
+pub fn binary_yes_fraction(direction: Direction, price: i128, strike: u128) -> MathResult<u128> {
+    let strike = signed(strike)?;
+    let yes = match direction {
+        Direction::Above => price > strike,
+        Direction::Below => price < strike,
+    };
+    Ok(if yes { PRICE_SCALE } else { 0 })
 }
 
 /// Section 9.5: buys and sells on an event market stop at its trading close.

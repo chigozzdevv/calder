@@ -1,6 +1,6 @@
 {
   "module": "claim-pricing",
-  "description": "Sections 8.4, 8.10, 9.4 and 9.9. Prices, bids and asks are USDC per share at 1e6; fair odds, markup and spreads at 1e18 per share. markup = min(max(1¢, ceil(2% × fair)), ceil((1 − fair) ÷ 2)). eventClaimPrice and binaryClaimPrice return { fairOdds, markup, exposureSpread, lagSpread, price }: a buy is ceil(fair + markup + exposure + lag) and a sale floor(fair − exposure − lag), at least 0. Binary inputs are Pyth mantissas (exponent −8), σ at 1e18 and the exposure and cap in USDC base units. claimAmounts: cost = ceil(shares × price), proceeds = floor(shares × price), maxCost = cost + floor(cost × slippageBps), shares in 6-decimal base units. claimPayout: payout = floor(shares × yesFraction) for yes and floor(shares × (1 − yesFraction)) for no, yesFraction at 1e6, and paid = payout − ceil(payout × haircut), haircut at 1e18.",
+  "description": "Sections 8.4, 8.10, 9.4 and 9.9. Prices, bids and asks are USDC per share at 1e6; fair odds, markup and spreads at 1e18 per share. markup = min(max(1¢, ceil(2% × fair)), ceil((1 − fair) ÷ 2)). eventClaimPrice and binaryClaimPrice return { fairOdds, markup, exposureSpread, lagSpread, price }: a buy is ceil(fair + markup + exposure + lag) and a sale floor(fair − exposure − lag), at least 0. Binary inputs are Pyth mantissas (exponent −8), σ at 1e18 and the exposure and cap in USDC base units. claimAmounts: cost = ceil(shares × price), proceeds = floor(shares × price), maxCost = cost + floor(cost × slippageBps), shares in 6-decimal base units. claimPayout: payout = floor(shares × yesFraction) for yes and floor(shares × (1 − yesFraction)) for no, yesFraction at 1e6, and paid = payout − ceil(payout × haircut), haircut at 1e18. settlementWindow returns { ok, value: k } for a TWAP window of exactly 60 seconds ending at expiry + k × 60 seconds (k ≥ 0) with down_slots_ratio at most 100,000 of 1,000,000, and { ok: false, reason: StaleOracle } otherwise. binaryYesFraction is 1e6 when the settlement price (a Pyth mantissa, exponent −8) is above the strike for above or below it for below, and 0 otherwise, so a price exactly at the strike pays no.",
   "cases": [
     {
       "name": "markup on 5% is 1 cent",
@@ -663,6 +663,190 @@
       },
       "expected": {
         "refusal": "ExpiryTooSoon"
+      }
+    },
+    {
+      "name": "the 60-second window ending at expiry settles at once",
+      "source": "section 8.9",
+      "function": "settlementWindow",
+      "input": {
+        "expiresAt": "1798675200",
+        "startTime": "1798675140",
+        "endTime": "1798675200",
+        "downSlotsRatio": "0"
+      },
+      "expected": {
+        "ok": true,
+        "value": "0"
+      }
+    },
+    {
+      "name": "a fallback window ending 3 minutes after expiry is k = 3",
+      "source": "section 8.9",
+      "function": "settlementWindow",
+      "input": {
+        "expiresAt": "1798675200",
+        "startTime": "1798675320",
+        "endTime": "1798675380",
+        "downSlotsRatio": "50000"
+      },
+      "expected": {
+        "ok": true,
+        "value": "3"
+      }
+    },
+    {
+      "name": "down_slots_ratio at exactly 10% passes",
+      "source": "section 8.9",
+      "function": "settlementWindow",
+      "input": {
+        "expiresAt": "1798675200",
+        "startTime": "1798675140",
+        "endTime": "1798675200",
+        "downSlotsRatio": "100000"
+      },
+      "expected": {
+        "ok": true,
+        "value": "0"
+      }
+    },
+    {
+      "name": "down_slots_ratio above 10% is refused",
+      "source": "section 8.9",
+      "function": "settlementWindow",
+      "input": {
+        "expiresAt": "1798675200",
+        "startTime": "1798675140",
+        "endTime": "1798675200",
+        "downSlotsRatio": "100001"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "StaleOracle"
+      }
+    },
+    {
+      "name": "a window longer than 60 seconds is refused",
+      "source": "section 8.9",
+      "function": "settlementWindow",
+      "input": {
+        "expiresAt": "1798675200",
+        "startTime": "1798674900",
+        "endTime": "1798675200",
+        "downSlotsRatio": "0"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "StaleOracle"
+      }
+    },
+    {
+      "name": "a window ending between the 60-second steps is refused",
+      "source": "section 8.9",
+      "function": "settlementWindow",
+      "input": {
+        "expiresAt": "1798675200",
+        "startTime": "1798675170",
+        "endTime": "1798675230",
+        "downSlotsRatio": "0"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "StaleOracle"
+      }
+    },
+    {
+      "name": "a window ending before expiry is refused",
+      "source": "section 8.9",
+      "function": "settlementWindow",
+      "input": {
+        "expiresAt": "1798675200",
+        "startTime": "1798675080",
+        "endTime": "1798675140",
+        "downSlotsRatio": "0"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "StaleOracle"
+      }
+    },
+    {
+      "name": "above: a settlement price over the strike pays yes",
+      "source": "section 8.9",
+      "function": "binaryYesFraction",
+      "input": {
+        "direction": "above",
+        "price": "15000000001",
+        "strike": "15000000000"
+      },
+      "expected": {
+        "yesFraction": "1000000"
+      },
+      "specFigures": [
+        {
+          "field": "yesFraction",
+          "figure": "1",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "above: a settlement price exactly at the strike pays no",
+      "source": "section 24.3",
+      "function": "binaryYesFraction",
+      "input": {
+        "direction": "above",
+        "price": "15000000000",
+        "strike": "15000000000"
+      },
+      "expected": {
+        "yesFraction": "0"
+      }
+    },
+    {
+      "name": "below: a settlement price exactly at the strike pays no",
+      "source": "section 24.3",
+      "function": "binaryYesFraction",
+      "input": {
+        "direction": "below",
+        "price": "15000000000",
+        "strike": "15000000000"
+      },
+      "expected": {
+        "yesFraction": "0"
+      }
+    },
+    {
+      "name": "below: a settlement price under the strike pays yes",
+      "source": "section 8.9",
+      "function": "binaryYesFraction",
+      "input": {
+        "direction": "below",
+        "price": "14999000000",
+        "strike": "15000000000"
+      },
+      "expected": {
+        "yesFraction": "1000000"
+      },
+      "specFigures": [
+        {
+          "field": "yesFraction",
+          "figure": "1",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "above: a settlement price under the strike pays no",
+      "source": "section 8.9",
+      "function": "binaryYesFraction",
+      "input": {
+        "direction": "above",
+        "price": "14000000000",
+        "strike": "15000000000"
+      },
+      "expected": {
+        "yesFraction": "0"
       }
     }
   ]

@@ -1,6 +1,6 @@
 {
   "module": "relay-limits",
-  "description": "Section 9.4 with the proposed limits: set depth 500 USDC, band 3¢ + 5¢ per minute and reference step 5¢ per minute over a time term capped at 2 minutes (both rounded down), updates at most 5 s old and 1 s ahead, first price from two keys within 1¢ and 60 s. Prices are USDC per share at 1e6, depths USDC base units, times Unix seconds. A state is { reference, readAt, bound, candidate }. sequence applies steps in order: a trade (bind or sale) returns { ok, state } or { ok: false, reason } and changes nothing when refused; a mark applies its updates in readAt order and returns { ok, stale, state }. depthAdjusted counts missing depth at 0 on the bid and 1 USDC on the ask; bound takes the more conservative of it and the reference. markout holds each side to the band around the fill's own update (thin sides at their signed price, empty sides at the fill's value) and reports the yes fair values at 1e18.",
+  "description": "Section 9.4 with the proposed limits: set depth 500 USDC, band 3¢ + 5¢ per minute and reference step 5¢ per minute over a time term capped at 2 minutes (both rounded down), updates at most 5 s old and 1 s ahead, first price from two keys within 1¢ and 60 s. Prices are USDC per share at 1e6, depths USDC base units, times Unix seconds. A state is { reference, readAt, bound, candidate }. sequence applies steps in order: a trade (bind or sale) returns { ok, state } or { ok: false, reason } and changes nothing when refused; a mark applies its updates in readAt order and returns { ok, stale, state }. depthAdjusted counts missing depth at 0 on the bid and 1 USDC on the ask; bound takes the more conservative of it and the reference. markout holds each side to the band around the fill's own update (thin sides at their signed price, empty sides at the fill's value) and reports the yes fair values at 1e18. relayerBondTrigger is true when a signed bid is more than 2¢ above the highest venue trade or a signed ask more than 2¢ below the lowest within 5 minutes of readAt, and false with no trades (null).",
   "cases": [
     {
       "name": "band at the same second: 3 cents",
@@ -2319,6 +2319,99 @@
       },
       "expected": {
         "replaces": false
+      }
+    },
+    {
+      "name": "a signed bid more than 2 cents above the highest venue trade cuts the bond",
+      "source": "section 9.7",
+      "function": "relayerBondTrigger",
+      "input": {
+        "bid": "70001",
+        "ask": "80000",
+        "trades": {
+          "highest": "50000",
+          "lowest": "40000"
+        }
+      },
+      "expected": {
+        "cut": true
+      }
+    },
+    {
+      "name": "a signed bid exactly 2 cents above the highest trade doesn't",
+      "source": "section 9.7",
+      "function": "relayerBondTrigger",
+      "input": {
+        "bid": "70000",
+        "ask": "80000",
+        "trades": {
+          "highest": "50000",
+          "lowest": "40000"
+        }
+      },
+      "expected": {
+        "cut": false
+      }
+    },
+    {
+      "name": "a signed ask more than 2 cents below the lowest venue trade cuts the bond",
+      "source": "section 9.7",
+      "function": "relayerBondTrigger",
+      "input": {
+        "bid": "600000",
+        "ask": "699999",
+        "trades": {
+          "highest": "950000",
+          "lowest": "720000"
+        }
+      },
+      "expected": {
+        "cut": true
+      }
+    },
+    {
+      "name": "an honest depth-averaged bid and ask around the trades are never cut",
+      "source": "section 9.7",
+      "function": "relayerBondTrigger",
+      "input": {
+        "bid": "400000",
+        "ask": "600000",
+        "trades": {
+          "highest": "550000",
+          "lowest": "450000"
+        }
+      },
+      "expected": {
+        "cut": false
+      }
+    },
+    {
+      "name": "empty sides signed at 0 and 1 USDC never trip the trigger",
+      "source": "sections 9.4 and 9.7",
+      "function": "relayerBondTrigger",
+      "input": {
+        "bid": "0",
+        "ask": "1000000",
+        "trades": {
+          "highest": "500000",
+          "lowest": "400000"
+        }
+      },
+      "expected": {
+        "cut": false
+      }
+    },
+    {
+      "name": "with no venue trades in the window the bond isn't cut",
+      "source": "section 9.7",
+      "function": "relayerBondTrigger",
+      "input": {
+        "bid": "900000",
+        "ask": "950000",
+        "trades": null
+      },
+      "expected": {
+        "cut": false
       }
     }
   ]

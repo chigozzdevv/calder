@@ -1,14 +1,15 @@
 //! Relayer limits (section 9.4): the forward rule, the relayer band and reference step, thin
-//! sides, the first price, the bound bid and ask, and markouts held to the band (section 11.6).
+//! sides, the first price, the bound bid and ask, markouts held to the band (section 11.6) and the
+//! relayer bond trigger (section 9.7).
 //! Prices are USDC per share at PRICE_SCALE, depths USDC base units, times Unix seconds.
 
 use anchor_lang::prelude::*;
 
 use super::{add, div_up, mul, mul_div, signed, unsigned, MathResult, PRICE_SCALE};
 use crate::constants::{
-    FIRST_PRICE_TOLERANCE, FIRST_PRICE_WINDOW_SECONDS, MARKOUT_TOLERANCE_SECONDS, MARKOUT_WINDOW_SECONDS,
-    RELAY_BAND_BASE, RELAY_MAX_AGE_SECONDS, RELAY_MAX_AHEAD_SECONDS, RELAY_STEP_PER_MINUTE, RELAY_TIME_TERM_CAP_SECONDS,
-    SET_DEPTH,
+    BOND_TRIGGER_TOLERANCE, FIRST_PRICE_TOLERANCE, FIRST_PRICE_WINDOW_SECONDS, MARKOUT_TOLERANCE_SECONDS,
+    MARKOUT_WINDOW_SECONDS, RELAY_BAND_BASE, RELAY_MAX_AGE_SECONDS, RELAY_MAX_AHEAD_SECONDS, RELAY_STEP_PER_MINUTE,
+    RELAY_TIME_TERM_CAP_SECONDS, SET_DEPTH,
 };
 use crate::errors::CalderError;
 
@@ -260,4 +261,23 @@ pub fn markout_bid_ask(fill: BidAsk, fill_read_at: i64, update: &RelayerUpdate) 
     let bid = if update.bid_depth == 0 { fill.bid } else { update.bid };
     let ask = if update.ask_depth == 0 { fill.ask } else { update.ask };
     Ok(BidAsk { bid: held(bid, fill.bid, band)?, ask: held(ask, fill.ask, band)? })
+}
+
+/// The highest and lowest prices the venue traded at within 5 minutes either side of an update's
+/// readAt, at PRICE_SCALE.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VenueTrades {
+    pub highest: u64,
+    pub lowest: u64,
+}
+
+/// Sections 9.7 and 16: a relayer's bond is cut only if its signed bid is more than 2¢ above the
+/// highest price the venue traded at, or its signed ask more than 2¢ below the lowest, within 5
+/// minutes either side of the update's readAt. With no venue trades in that window there is no cut.
+pub fn relayer_bond_trigger(update: BidAsk, trades: Option<VenueTrades>) -> bool {
+    let Some(trades) = trades else {
+        return false;
+    };
+    u128::from(update.bid) > u128::from(trades.highest) + BOND_TRIGGER_TOLERANCE
+        || u128::from(update.ask) + BOND_TRIGGER_TOLERANCE < u128::from(trades.lowest)
 }

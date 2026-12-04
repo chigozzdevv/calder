@@ -13,10 +13,10 @@ use calder::math::capacity::{self, CapacityUse, LpCap, LpCapCheck, PerMarketChec
 use calder::math::fees;
 use calder::math::netting::{self, FeedNetting};
 use calder::math::odds::{self, BinaryPriceInput, ClaimPrice};
-use calder::math::relay::{self, BidAsk, RelayState, RelayerUpdate};
+use calder::math::relay::{self, BidAsk, RelayState, RelayerUpdate, VenueTrades};
 use calder::math::risk::{self, BinaryClaims, BookRisk, EventClaims, GroupKey, MarketRef, PositionPortion, RenewalInput};
 use calder::math::spread;
-use calder::math::waterfall::{self, AppLedger, Settlement};
+use calder::math::waterfall::{self, AppLedger, ClaimSettlementInput, Settlement};
 use calder::math::{Direction, Outcome, Side, TradeSide, BPS, SCALE};
 use calder::state::{AssetClass, MarketKind};
 
@@ -773,6 +773,24 @@ fn loss_order_case(function: &str, input: &Value) -> Value {
             let total: u128 = paid.iter().sum();
             json!({ "haircut": s(haircut), "paid": paid.iter().map(|value| s(*value)).collect::<Vec<_>>(), "totalPaid": s(total) })
         }
+        "settleClaims" => {
+            let settlement = ok(waterfall::settle_claims(&ClaimSettlementInput {
+                yes_shares: u(&input["yesShares"]),
+                no_shares: u(&input["noShares"]),
+                yes_fraction: u(&input["yesFraction"]),
+                premiums: u(&input["premiums"]),
+                backing: u(&input["backing"]),
+                fee_reserve: u(&input["feeReserve"]),
+                shared_reserve: u(&input["sharedReserve"]),
+            }));
+            json!({
+                "owed": s(settlement.owed),
+                "haircut": s(settlement.haircut),
+                "paid": s(settlement.paid),
+                "tradingGain": s(settlement.trading_gain),
+                "tradingLoss": s(settlement.trading_loss),
+            })
+        }
         "reduceOnlyAfter" => json!({
             "reduceOnly": waterfall::reduce_only_after(u(&input["backing"]), flag(&input["wasReduceOnly"]), flag(&input["startingCapacity"])),
         }),
@@ -855,6 +873,21 @@ fn claim_pricing_case(function: &str, input: &Value) -> Value {
         }
         "tradingCutoffRefusal" => refusal(odds::trading_cutoff_refusal(i64_of(&input["now"]), i64_of(&input["expiresAt"]))),
         "binaryExpiryRefusal" => refusal(odds::binary_expiry_refusal(i64_of(&input["createdAt"]), i64_of(&input["expiresAt"]))),
+        "settlementWindow" => {
+            let down_slots_ratio = u32::try_from(u(&input["downSlotsRatio"])).expect("fits u32");
+            match odds::settlement_window(
+                i64_of(&input["expiresAt"]),
+                i64_of(&input["startTime"]),
+                i64_of(&input["endTime"]),
+                down_slots_ratio,
+            ) {
+                Ok(k) => json!({ "ok": true, "value": s(k) }),
+                Err(error) => json!({ "ok": false, "reason": error.name() }),
+            }
+        }
+        "binaryYesFraction" => json!({
+            "yesFraction": s(ok(odds::binary_yes_fraction(direction(&input["direction"]), i(&input["price"]), u(&input["strike"])))),
+        }),
         other => panic!("no adapter for claim-pricing.{other}"),
     }
 }
@@ -971,6 +1004,15 @@ fn relay_limits_case(function: &str, input: &Value) -> Value {
                 i64_of(&input["candidateTime"]),
             ),
         }),
+        "relayerBondTrigger" => {
+            let trades = if input["trades"].is_null() {
+                None
+            } else {
+                Some(VenueTrades { highest: u64_of(&input["trades"]["highest"]), lowest: u64_of(&input["trades"]["lowest"]) })
+            };
+            let update = BidAsk { bid: u64_of(&input["bid"]), ask: u64_of(&input["ask"]) };
+            json!({ "cut": relay::relayer_bond_trigger(update, trades) })
+        }
         other => panic!("no adapter for relay-limits.{other}"),
     }
 }

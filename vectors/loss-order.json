@@ -1,6 +1,6 @@
 {
   "module": "loss-order",
-  "description": "Sections 12.3 and 12.4. ledger applies steps in order to an app ledger { backing, feeReserve, backingCovered, feeReserveCovered, lpCovered } in USDC base units: a loss is paid by backing, then the fee reserve, then LPs; a gain repays LPs, refills the fee reserve, repays backers, then splits the rest by the cut at 1e18 (backers' part rounded down and added to backing). Each step returns what was paid or how the gain was used, and the ledger after it. claimSale releases cost × sold ÷ shares (rounded down; all of it when every share is sold). haircut is the pro-rata cut at 1e18 (rounded up) and what each claim is paid after it (rounded down).",
+  "description": "Sections 12.3 and 12.4. ledger applies steps in order to an app ledger { backing, feeReserve, backingCovered, feeReserveCovered, lpCovered } in USDC base units: a loss is paid by backing, then the fee reserve, then LPs; a gain repays LPs, refills the fee reserve, repays backers, then splits the rest by the cut at 1e18 (backers' part rounded down and added to backing). Each step returns what was paid or how the gain was used, and the ledger after it. claimSale releases cost × sold ÷ shares (rounded down; all of it when every share is sold). haircut is the pro-rata cut at 1e18 (rounded up) and what each claim is paid after it (rounded down). settleClaims settles one claim market: owed is each side's claimPayout (yesFraction at 1e6), its premiums, the app's backing and fee reserve and the shared reserve pay it, the haircut cuts every winner only beyond all of them, paid adds each side after the haircut, and tradingGain = premiums − paid and tradingLoss = paid − premiums, each at least 0.",
   "cases": [
     {
       "name": "path A: SolPerps' backing pays the 250",
@@ -682,6 +682,197 @@
           "1000000000"
         ],
         "totalPaid": "2000000000"
+      }
+    },
+    {
+      "name": "path A: a winning market of 1,000 yes shares books a loss of 940",
+      "source": "sections 12.4 and 21.2 path A",
+      "function": "settleClaims",
+      "input": {
+        "yesShares": "1000000000",
+        "noShares": "0",
+        "yesFraction": "1000000",
+        "premiums": "60000000",
+        "backing": "10000000000",
+        "feeReserve": "0",
+        "sharedReserve": "6757477705"
+      },
+      "expected": {
+        "owed": "1000000000",
+        "haircut": "0",
+        "paid": "1000000000",
+        "tradingGain": "0",
+        "tradingLoss": "940000000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "1000",
+          "scale": 6
+        },
+        {
+          "field": "paid",
+          "figure": "1000",
+          "scale": 6
+        },
+        {
+          "field": "tradingLoss",
+          "figure": "940",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path A: a losing market keeps its 60 of premiums as a gain",
+      "source": "sections 12.3 and 21.2 path A",
+      "function": "settleClaims",
+      "input": {
+        "yesShares": "1000000000",
+        "noShares": "0",
+        "yesFraction": "0",
+        "premiums": "60000000",
+        "backing": "8600000000",
+        "feeReserve": "0",
+        "sharedReserve": "6757477705"
+      },
+      "expected": {
+        "owed": "0",
+        "haircut": "0",
+        "paid": "0",
+        "tradingGain": "60000000",
+        "tradingLoss": "0"
+      },
+      "specFigures": [
+        {
+          "field": "tradingGain",
+          "figure": "60",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path D: a 50-50 split pays 500 and books a loss of 440",
+      "source": "sections 9.7 and 21.2 path D",
+      "function": "settleClaims",
+      "input": {
+        "yesShares": "1000000000",
+        "noShares": "0",
+        "yesFraction": "500000",
+        "premiums": "60000000",
+        "backing": "10000000000",
+        "feeReserve": "0",
+        "sharedReserve": "6757477705"
+      },
+      "expected": {
+        "owed": "500000000",
+        "haircut": "0",
+        "paid": "500000000",
+        "tradingGain": "0",
+        "tradingLoss": "440000000"
+      },
+      "specFigures": [
+        {
+          "field": "paid",
+          "figure": "500",
+          "scale": 6
+        },
+        {
+          "field": "tradingLoss",
+          "figure": "440",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 30-70 split pays each side its fraction",
+      "source": "section 9.7",
+      "function": "settleClaims",
+      "input": {
+        "yesShares": "1000000000",
+        "noShares": "500000000",
+        "yesFraction": "300000",
+        "premiums": "400000000",
+        "backing": "1000000000",
+        "feeReserve": "0",
+        "sharedReserve": "0"
+      },
+      "expected": {
+        "owed": "650000000",
+        "haircut": "0",
+        "paid": "650000000",
+        "tradingGain": "0",
+        "tradingLoss": "250000000"
+      },
+      "specFigures": [
+        {
+          "field": "paid",
+          "figure": "650",
+          "scale": 6
+        },
+        {
+          "field": "tradingLoss",
+          "figure": "250",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "winners are cut only once premiums, backing, fee reserve and shared reserve run out",
+      "source": "sections 8.5, 12.4 step 5 and 12.6",
+      "function": "settleClaims",
+      "input": {
+        "yesShares": "10000000000",
+        "noShares": "0",
+        "yesFraction": "1000000",
+        "premiums": "600000000",
+        "backing": "1000000000",
+        "feeReserve": "200000000",
+        "sharedReserve": "7000000000"
+      },
+      "expected": {
+        "owed": "10000000000",
+        "haircut": "120000000000000000",
+        "paid": "8800000000",
+        "tradingGain": "0",
+        "tradingLoss": "8200000000"
+      },
+      "specFigures": [
+        {
+          "field": "haircut",
+          "figure": "0.12",
+          "scale": 18
+        },
+        {
+          "field": "paid",
+          "figure": "8800",
+          "scale": 6
+        },
+        {
+          "field": "tradingLoss",
+          "figure": "8200",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a cut rounds each side's payout down",
+      "source": "section 12.4 step 5, rounding",
+      "function": "settleClaims",
+      "input": {
+        "yesShares": "3",
+        "noShares": "2",
+        "yesFraction": "500000",
+        "premiums": "1",
+        "backing": "0",
+        "feeReserve": "0",
+        "sharedReserve": "0"
+      },
+      "expected": {
+        "owed": "2",
+        "haircut": "500000000000000000",
+        "paid": "0",
+        "tradingGain": "1",
+        "tradingLoss": "0"
       }
     },
     {

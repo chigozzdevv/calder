@@ -1,7 +1,7 @@
 import { d2, fairOdds, type DigitalInput } from "./digital-odds.ts";
 import { exposureSpread, lagSpread } from "./spread.ts";
 import { PROTOCOL, TIMING } from "./tiers.ts";
-import type { Direction, Outcome, Refusal, TradeSide } from "./types.ts";
+import type { Checked, Direction, Outcome, Refusal, TradeSide } from "./types.ts";
 import {
   BPS,
   PRICE_SCALE,
@@ -123,6 +123,31 @@ export function tradingCutoffRefusal(now: bigint, expiresAt: bigint): Refusal | 
 /** Section 8.9: a binary's expiry is at least 15 minutes after the market is created. */
 export function binaryExpiryRefusal(createdAt: bigint, expiresAt: bigint): Refusal | null {
   return expiresAt - createdAt < TIMING.minBinaryDurationSeconds ? "ExpiryTooSoon" : null;
+}
+
+/**
+ * Section 8.9: the window a TWAP update can settle a binary on. It must be 60 seconds long, end at
+ * the expiry or a whole number k of 60-second steps after it, and have a down_slots_ratio of at most
+ * 100,000 of 1,000,000. Returns k: 0 for the window ending at expiry, k ≥ 1 for a fallback window.
+ */
+export function settlementWindow(expiresAt: bigint, startTime: bigint, endTime: bigint, downSlotsRatio: bigint): Checked<bigint> {
+  const afterExpiry = endTime - expiresAt;
+  const valid =
+    endTime - startTime === TIMING.twapWindowSeconds &&
+    downSlotsRatio <= TIMING.maxDownSlotsRatio &&
+    afterExpiry >= 0n &&
+    afterExpiry % TIMING.twapWindowSeconds === 0n;
+  return valid ? { ok: true, value: afterExpiry / TIMING.twapWindowSeconds } : { ok: false, reason: "StaleOracle" };
+}
+
+/**
+ * Sections 8.9 and 24.3: what each `yes` share of a binary pays on its settlement price, at
+ * PRICE_SCALE: all of 1 USDC above the strike for "above" and below it for "below", nothing
+ * otherwise. A price exactly at the strike pays `no`.
+ */
+export function binaryYesFraction(direction: Direction, price: bigint, strike: bigint): bigint {
+  const yes = direction === "above" ? price > strike : price < strike;
+  return yes ? PRICE_SCALE : 0n;
 }
 
 /** Section 9.5: buys and sells on an event market stop at its trading close. */

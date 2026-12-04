@@ -320,6 +320,18 @@ const adapters: Record<string, Record<string, Adapter>> = {
       const paid = i.claims.map((claim: string) => core.afterHaircut(B(claim), haircut));
       return toJson({ haircut, paid, totalPaid: paid.reduce((sum: bigint, value: bigint) => sum + value, 0n) });
     },
+    settleClaims: (i) =>
+      toJson(
+        core.settleClaims({
+          yesShares: B(i.yesShares),
+          noShares: B(i.noShares),
+          yesFraction: B(i.yesFraction),
+          premiums: B(i.premiums),
+          backing: B(i.backing),
+          feeReserve: B(i.feeReserve),
+          sharedReserve: B(i.sharedReserve),
+        }),
+      ),
     reduceOnlyAfter: (i) => ({ reduceOnly: core.reduceOnlyAfter(B(i.backing), i.wasReduceOnly, i.startingCapacity) }),
   },
   "digital-odds": {
@@ -373,6 +385,8 @@ const adapters: Record<string, Record<string, Adapter>> = {
     },
     tradingCutoffRefusal: (i) => ({ refusal: core.tradingCutoffRefusal(B(i.now), B(i.expiresAt)) }),
     binaryExpiryRefusal: (i) => ({ refusal: core.binaryExpiryRefusal(B(i.createdAt), B(i.expiresAt)) }),
+    settlementWindow: (i) => checked(core.settlementWindow(B(i.expiresAt), B(i.startTime), B(i.endTime), B(i.downSlotsRatio))),
+    binaryYesFraction: (i) => toJson({ yesFraction: core.binaryYesFraction(i.direction as Direction, B(i.price), B(i.strike)) }),
   },
   "tail-risk": {
     bookRisk: (i) => riskSummary(core.bookRisk(book(i)), true),
@@ -425,6 +439,13 @@ const adapters: Record<string, Record<string, Adapter>> = {
       });
     },
     markoutReplaces: (i) => ({ replaces: core.markoutReplaces(B(i.fillTime), B(i.horizon), B(i.recordedTime), B(i.candidateTime)) }),
+    relayerBondTrigger: (i) =>
+      ({
+        cut: core.relayerBondTrigger(
+          { bid: B(i.bid), ask: B(i.ask) },
+          i.trades === null ? null : { highest: B(i.trades.highest), lowest: B(i.trades.lowest) },
+        ),
+      }),
   },
 };
 

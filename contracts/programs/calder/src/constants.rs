@@ -152,6 +152,10 @@ pub const RELAY_MAX_AGE_SECONDS: i64 = 5;
 pub const RELAY_MAX_AHEAD_SECONDS: i64 = 1;
 pub const FIRST_PRICE_TOLERANCE: u128 = PRICE_SCALE / 100;
 pub const FIRST_PRICE_WINDOW_SECONDS: i64 = 60;
+/// The relayer bond trigger (section 9.7): a signed price more than 2¢ beyond the venue's trades
+/// within 5 minutes either side of the update's readAt.
+pub const BOND_TRIGGER_TOLERANCE: u128 = 2 * PRICE_SCALE / 100;
+pub const BOND_TRIGGER_WINDOW_SECONDS: i64 = 300;
 
 /// Governance and waiting durations for one network (section 17.4).
 pub struct NetworkDurations {

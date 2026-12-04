@@ -12,6 +12,8 @@ export const RELAY = {
   maxAheadSeconds: 1n,
   firstPriceTolerance: 10_000n,
   firstPriceWindowSeconds: 60n,
+  bondTriggerTolerance: 20_000n,
+  bondTriggerWindowSeconds: 300n,
 } as const;
 
 /** One event market's relayer state. */
@@ -205,4 +207,20 @@ export function markoutBidAsk(fill: BidAsk & { readAt: bigint }, update: Relayer
     bid: clamp(bid, max(fill.bid - band, 0n), min(fill.bid + band, PRICE_SCALE)),
     ask: clamp(ask, max(fill.ask - band, 0n), min(fill.ask + band, PRICE_SCALE)),
   };
+}
+
+/** The highest and lowest prices the venue traded at within 5 minutes either side of an update's readAt. */
+export interface VenueTrades {
+  highest: bigint;
+  lowest: bigint;
+}
+
+/**
+ * Sections 9.7 and 16: a relayer's bond is cut only if its signed bid is more than 2¢ above the
+ * highest price the venue traded at, or its signed ask more than 2¢ below the lowest, within 5
+ * minutes either side of the update's readAt. With no venue trades in that window there is no cut.
+ */
+export function relayerBondTrigger(update: BidAsk, trades: VenueTrades | null): boolean {
+  if (trades === null) return false;
+  return update.bid > trades.highest + RELAY.bondTriggerTolerance || update.ask + RELAY.bondTriggerTolerance < trades.lowest;
 }
