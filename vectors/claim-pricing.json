@@ -1,6 +1,6 @@
 {
   "module": "claim-pricing",
-  "description": "Sections 8.4, 8.10, 9.4 and 9.9. Prices, bids and asks are USDC per share at 1e6; fair odds, markup and spreads at 1e18 per share. markup = min(max(1¢, ceil(2% × fair)), ceil((1 − fair) ÷ 2)). eventClaimPrice and binaryClaimPrice return { fairOdds, markup, exposureSpread, lagSpread, price }: a buy is ceil(fair + markup + exposure + lag) and a sale floor(fair − exposure − lag), at least 0. Binary inputs are Pyth mantissas (exponent −8), σ at 1e18 and the exposure and cap in USDC base units. claimAmounts: cost = ceil(shares × price), proceeds = floor(shares × price), maxCost = cost + floor(cost × slippageBps), shares in 6-decimal base units. claimPayout: payout = floor(shares × yesFraction) for yes and floor(shares × (1 − yesFraction)) for no, yesFraction at 1e6, and paid = payout − ceil(payout × haircut), haircut at 1e18. settlementWindow returns { ok, value: k } for a TWAP window of exactly 60 seconds ending at expiry + k × 60 seconds (k ≥ 0) with down_slots_ratio at most 100,000 of 1,000,000, and { ok: false, reason: StaleOracle } otherwise. binaryYesFraction is 1e6 when the settlement price (a Pyth mantissa, exponent −8) is above the strike for above or below it for below, and 0 otherwise, so a price exactly at the strike pays no.",
+  "description": "Sections 8.4, 8.10, 9.4 and 9.9. Prices, bids and asks are USDC per share at 1e6; fair odds, markup and spreads at 1e18 per share. markup = min(max(1¢, ceil(2% × fair)), ceil((1 − fair) ÷ 2)). eventClaimPrice and binaryClaimPrice return { fairOdds, markup, exposureSpread, lagSpread, price }: a buy is ceil(fair + markup + exposure + lag) and a sale floor(fair − exposure − lag), at least 0. Binary inputs are Pyth mantissas (exponent −8), σ at 1e18 and the exposure and cap in USDC base units. claimAmounts: cost = ceil(shares × price), proceeds = floor(shares × price), maxCost = cost + floor(cost × slippageBps), shares in 6-decimal base units. claimPayout: payout = floor(shares × yesFraction) for yes and floor(shares × (1 − yesFraction)) for no, yesFraction at 1e6, and paid = payout − ceil(payout × haircut), haircut at 1e18. settlementWindow returns { ok, value: k } for a TWAP window of exactly 60 seconds ending at expiry + k × 60 seconds (k ≥ 0) with down_slots_ratio at most 100,000 of 1,000,000, and { ok: false, reason: StaleOracle } otherwise. binaryYesFraction is 1e6 when the settlement price (a Pyth mantissa, exponent −8) is above the strike for above or below it for below, and 0 otherwise, so a price exactly at the strike pays no. claimsOwed (section 12.7) is ceil((yes × yesValue + no × noValue) ÷ 1e18), shares in base units and values per share at 1e18: a binary's fair odds for each side, or an event market's buy-side prices, the ask for yes and 1 − bid for no.",
   "cases": [
     {
       "name": "markup on 5% is 1 cent",
@@ -847,6 +847,104 @@
       },
       "expected": {
         "yesFraction": "0"
+      }
+    },
+    {
+      "name": "a 21.2 market's 1,000 yes shares at the 5-cent ask are worth 50",
+      "source": "sections 12.7 and 21.2",
+      "function": "claimsOwed",
+      "input": {
+        "yesShares": "1000000000",
+        "noShares": "0",
+        "yesValue": "50000000000000000",
+        "noValue": "960000000000000000"
+      },
+      "expected": {
+        "owed": "50000000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "half the set depth on the ask counts the other half at 1 USDC",
+      "source": "section 12.7",
+      "function": "claimsOwed",
+      "input": {
+        "yesShares": "1000000000",
+        "noShares": "0",
+        "yesValue": "525000000000000000",
+        "noValue": "960000000000000000"
+      },
+      "expected": {
+        "owed": "525000000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "525",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "yes and no at the buy-side prices of a 49-51 book",
+      "source": "sections 9.4 and 12.7",
+      "function": "claimsOwed",
+      "input": {
+        "yesShares": "1000000000",
+        "noShares": "1000000000",
+        "yesValue": "510000000000000000",
+        "noValue": "510000000000000000"
+      },
+      "expected": {
+        "owed": "1020000000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "1020",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a binary's sides at fair odds of 40% and 60%",
+      "source": "sections 8.2 and 12.7",
+      "function": "claimsOwed",
+      "input": {
+        "yesShares": "300000000",
+        "noShares": "200000000",
+        "yesValue": "400000000000000000",
+        "noValue": "600000000000000000"
+      },
+      "expected": {
+        "owed": "240000000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "240",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "what claims are worth rounds up",
+      "source": "section 12.7, rounding",
+      "function": "claimsOwed",
+      "input": {
+        "yesShares": "1",
+        "noShares": "0",
+        "yesValue": "1",
+        "noValue": "0"
+      },
+      "expected": {
+        "owed": "1"
       }
     }
   ]

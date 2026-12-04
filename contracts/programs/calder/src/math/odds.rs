@@ -2,7 +2,7 @@
 
 use super::spread::{exposure_spread, lag_spread};
 use super::{
-    add, bps_of, mul, mul_div, mul_div_up, positive_part, price_to_scaled, scaled_to_price_down,
+    add, bps_of, div_up, mul, mul_div, mul_div_up, positive_part, price_to_scaled, scaled_to_price_down,
     scaled_to_price_up, signed, signed_mul, signed_sub, sqrt, sub, Direction, MathResult, Outcome, TradeSide, BPS,
     HALF_SCALE, PRICE_SCALE, SCALE, SECONDS_PER_YEAR,
 };
@@ -290,6 +290,12 @@ pub fn claim_payout(outcome: Outcome, shares: u128, yes_fraction: u128) -> MathR
 /// A quote's max cost: the cost plus `slippage_bps` of it, rounded down.
 pub fn max_cost(cost: u128, slippage_bps: u128) -> MathResult<u128> {
     add(cost, bps_of(cost, slippage_bps)?)
+}
+
+/// Section 12.7: what a claim market's shares are worth at `yes_value` and `no_value` per share, at
+/// SCALE, rounded up: a binary's fair odds, or an event market's buy-side prices.
+pub fn claims_owed(yes_shares: u128, no_shares: u128, yes_value: u128, no_value: u128) -> MathResult<u128> {
+    div_up(add(mul(yes_shares, yes_value)?, mul(no_shares, no_value)?)?, SCALE)
 }
 
 /// Section 8.9: binds and sells on a binary stop 5 minutes before expiry.

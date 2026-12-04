@@ -1,6 +1,6 @@
 {
   "module": "loss-order",
-  "description": "Sections 12.3 and 12.4. ledger applies steps in order to an app ledger { backing, feeReserve, backingCovered, feeReserveCovered, lpCovered } in USDC base units: a loss is paid by backing, then the fee reserve, then LPs; a gain repays LPs, refills the fee reserve, repays backers, then splits the rest by the cut at 1e18 (backers' part rounded down and added to backing). Each step returns what was paid or how the gain was used, and the ledger after it. claimSale releases cost × sold ÷ shares (rounded down; all of it when every share is sold). haircut is the pro-rata cut at 1e18 (rounded up) and what each claim is paid after it (rounded down). settleClaims settles one claim market: owed is each side's claimPayout (yesFraction at 1e6), its premiums, the app's backing and fee reserve and the shared reserve pay it, the haircut cuts every winner only beyond all of them, paid adds each side after the haircut, and tradingGain = premiums − paid and tradingLoss = paid − premiums, each at least 0.",
+  "description": "Sections 12.3 and 12.4. ledger applies steps in order to an app ledger { backing, feeReserve, backingCovered, feeReserveCovered, lpCovered } in USDC base units: a loss is paid by backing, then the fee reserve, then LPs; a gain repays LPs, refills the fee reserve, repays backers, then splits the rest by the cut at 1e18 (backers' part rounded down and added to backing). Each step returns what was paid or how the gain was used, and the ledger after it. claimSale releases cost × sold ÷ shares (rounded down; all of it when every share is sold). haircut is the pro-rata cut at 1e18 (rounded up) and what each claim is paid after it (rounded down). settleClaims settles one claim market: owed is each side's claimPayout (yesFraction at 1e6), its premiums, the app's backing and fee reserve and the shared reserve pay it, the haircut cuts every winner only beyond all of them, paid adds each side after the haircut, and tradingGain = premiums − paid and tradingLoss = paid − premiums, each at least 0. Marks (section 12.7), results from the vault's side with a gain positive: claimMarkResults gives a claim market's value = premiums − min(max(owed), max(yes, no)), withdraw = premiums − max(yes, no), deposit = premiums and fees 0. markShares splits one result: a loss takes min(loss, backingLayer) from backers and the rest from LPs; a gain gives backers floor(gain × cut ÷ 1e18) and LPs the rest. markValues applies markShares to value, withdraw and deposit and adds each pool's part of splitFees(fees, feeReserve, feeReserveLimit, feeCut) to all three.",
   "cases": [
     {
       "name": "path A: SolPerps' backing pays the 250",
@@ -925,6 +925,346 @@
       },
       "expected": {
         "reduceOnly": false
+      }
+    },
+    {
+      "name": "a 21.2 market marked at the 5-cent ask: worth 50, so 10 of its 60 premiums are a gain",
+      "source": "sections 12.7 and 21.2",
+      "function": "claimMarkResults",
+      "input": {
+        "premiums": "60000000",
+        "yesShares": "1000000000",
+        "noShares": "0",
+        "owed": [
+          "50000000"
+        ]
+      },
+      "expected": {
+        "value": "10000000",
+        "withdraw": "-940000000",
+        "deposit": "60000000",
+        "fees": "0"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "10",
+          "scale": 6
+        },
+        {
+          "field": "withdraw",
+          "figure": "-940",
+          "scale": 6
+        },
+        {
+          "field": "deposit",
+          "figure": "60",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a thin book's worst prices never count more than the larger side pays",
+      "source": "section 12.7",
+      "function": "claimMarkResults",
+      "input": {
+        "premiums": "1010000000",
+        "yesShares": "1000000000",
+        "noShares": "1000000000",
+        "owed": [
+          "2000000000"
+        ]
+      },
+      "expected": {
+        "value": "10000000",
+        "withdraw": "10000000",
+        "deposit": "1010000000",
+        "fees": "0"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "10",
+          "scale": 6
+        },
+        {
+          "field": "withdraw",
+          "figure": "10",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a closed binary counts the larger of its values at the gap prices",
+      "source": "section 12.7",
+      "function": "claimMarkResults",
+      "input": {
+        "premiums": "250000000",
+        "yesShares": "500000000",
+        "noShares": "100000000",
+        "owed": [
+          "300000000",
+          "420000000"
+        ]
+      },
+      "expected": {
+        "value": "-170000000",
+        "withdraw": "-250000000",
+        "deposit": "250000000",
+        "fees": "0"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "-170",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 940 worst case takes the market's 450.50 of backing used first, LPs pay 489.50",
+      "source": "sections 12.4, 12.7 and 21.2",
+      "function": "markShares",
+      "input": {
+        "result": "-940000000",
+        "backingLayer": "450498507",
+        "cut": "833333333333333333"
+      },
+      "expected": {
+        "lps": "-489501493",
+        "backers": "-450498507"
+      },
+      "specFigures": [
+        {
+          "field": "backers",
+          "figure": "-450.50",
+          "scale": 6
+        },
+        {
+          "field": "lps",
+          "figure": "-489.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path A: a 250 loss within the market's backing used falls on backers",
+      "source": "sections 12.4, 12.7 and 21.1 path A",
+      "function": "markShares",
+      "input": {
+        "result": "-250000000",
+        "backingLayer": "416666667",
+        "cut": "416666666666666666"
+      },
+      "expected": {
+        "lps": "0",
+        "backers": "-250000000"
+      },
+      "specFigures": [
+        {
+          "field": "backers",
+          "figure": "-250",
+          "scale": 6
+        },
+        {
+          "field": "lps",
+          "figure": "0",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path B: a 200 gain at 42% gives backers 84 and LPs 116",
+      "source": "sections 12.3, 12.7 and 21.1 path B",
+      "function": "markShares",
+      "input": {
+        "result": "200000000",
+        "backingLayer": "416666667",
+        "cut": "420000000000000000"
+      },
+      "expected": {
+        "lps": "116000000",
+        "backers": "84000000"
+      },
+      "specFigures": [
+        {
+          "field": "backers",
+          "figure": "84",
+          "scale": 6
+        },
+        {
+          "field": "lps",
+          "figure": "116",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "starting capacity: no backing layer, so LPs pay every loss",
+      "source": "sections 11.2 and 12.7",
+      "function": "markShares",
+      "input": {
+        "result": "-100000000",
+        "backingLayer": "0",
+        "cut": "0"
+      },
+      "expected": {
+        "lps": "-100000000",
+        "backers": "0"
+      },
+      "specFigures": [
+        {
+          "field": "lps",
+          "figure": "-100",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "starting capacity: no cut, so LPs keep every gain",
+      "source": "sections 11.2 and 12.7",
+      "function": "markShares",
+      "input": {
+        "result": "100000000",
+        "backingLayer": "0",
+        "cut": "0"
+      },
+      "expected": {
+        "lps": "100000000",
+        "backers": "0"
+      },
+      "specFigures": [
+        {
+          "field": "lps",
+          "figure": "100",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "the backers' part of a gain rounds down",
+      "source": "section 12.7, rounding",
+      "function": "markShares",
+      "input": {
+        "result": "5",
+        "backingLayer": "0",
+        "cut": "416666666666666666"
+      },
+      "expected": {
+        "lps": "3",
+        "backers": "2"
+      }
+    },
+    {
+      "name": "path E perp mark: 497.50 collected and 2.50 of fees split at the Tier 1 cut",
+      "source": "sections 12.2, 12.7 and 21.1 path E",
+      "function": "markValues",
+      "input": {
+        "results": {
+          "value": "497500000",
+          "withdraw": "-1250000000",
+          "deposit": "497500000",
+          "fees": "2500000"
+        },
+        "backingLayer": "416666667",
+        "cut": "416666666666666666",
+        "feeReserve": "0",
+        "feeReserveLimit": "1000000000",
+        "feeCut": "416666666666666666"
+      },
+      "expected": {
+        "lps": {
+          "value": "291375001",
+          "withdraw": "-832166666",
+          "deposit": "291375001"
+        },
+        "backers": {
+          "value": "208124999",
+          "withdraw": "-415833334",
+          "deposit": "208124999"
+        }
+      }
+    },
+    {
+      "name": "a 21.2 market's mark for LPs and Tally's backers",
+      "source": "sections 12.7 and 21.2",
+      "function": "markValues",
+      "input": {
+        "results": {
+          "value": "10000000",
+          "withdraw": "-940000000",
+          "deposit": "60000000",
+          "fees": "0"
+        },
+        "backingLayer": "450498507",
+        "cut": "833333333333333333",
+        "feeReserve": "0",
+        "feeReserveLimit": "0",
+        "feeCut": "833333333333333333"
+      },
+      "expected": {
+        "lps": {
+          "value": "1666667",
+          "withdraw": "-489501493",
+          "deposit": "10000001"
+        },
+        "backers": {
+          "value": "8333333",
+          "withdraw": "-450498507",
+          "deposit": "49999999"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "lps.withdraw",
+          "figure": "-489.50",
+          "scale": 6
+        },
+        {
+          "field": "backers.withdraw",
+          "figure": "-450.50",
+          "scale": 6
+        },
+        {
+          "field": "lps.deposit",
+          "figure": "10",
+          "scale": 6
+        },
+        {
+          "field": "backers.deposit",
+          "figure": "50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a full fee reserve passes its 10% on to the split",
+      "source": "sections 12.2 and 12.7",
+      "function": "markValues",
+      "input": {
+        "results": {
+          "value": "0",
+          "withdraw": "-100000000",
+          "deposit": "100000000",
+          "fees": "10000000"
+        },
+        "backingLayer": "50000000",
+        "cut": "416666666666666666",
+        "feeReserve": "1000000000",
+        "feeReserveLimit": "1000000000",
+        "feeCut": "416666666666666666"
+      },
+      "expected": {
+        "lps": {
+          "value": "5250001",
+          "withdraw": "-44749999",
+          "deposit": "63583335"
+        },
+        "backers": {
+          "value": "3749999",
+          "withdraw": "-46250001",
+          "deposit": "45416665"
+        }
       }
     }
   ]

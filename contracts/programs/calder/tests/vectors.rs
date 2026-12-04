@@ -14,9 +14,11 @@ use calder::math::fees;
 use calder::math::netting::{self, FeedNetting};
 use calder::math::odds::{self, BinaryPriceInput, ClaimPrice};
 use calder::math::relay::{self, BidAsk, RelayState, RelayerUpdate, VenueTrades};
-use calder::math::risk::{self, BinaryClaims, BookRisk, EventClaims, GroupKey, MarketRef, PositionPortion, RenewalInput};
+use calder::math::risk::{
+    self, BinaryClaims, BookRisk, EventClaims, GroupKey, MarketRef, PerpSideSums, PositionPortion, RenewalInput,
+};
 use calder::math::spread;
-use calder::math::waterfall::{self, AppLedger, ClaimSettlementInput, Settlement};
+use calder::math::waterfall::{self, AppLedger, ClaimSettlementInput, MarkInput, MarkResults, PoolMark, Settlement};
 use calder::math::{Direction, Outcome, Side, TradeSide, BPS, SCALE};
 use calder::state::{AssetClass, MarketKind};
 
@@ -208,6 +210,39 @@ fn feed_of(positions: &Value) -> FeedNetting {
         let (side, quantity, reserve, entry) = position_terms(position);
         ok(netting::add_to_feed(&state, side, quantity, reserve, entry))
     })
+}
+
+fn perp_side_of(value: &Value) -> PerpSideSums {
+    let empty = PerpSideSums { quantity: 0, quantity_entry: 0, collateral: 0, reserve: 0, fees_owed: u(&value["feesOwed"]) };
+    array(&value["positions"]).iter().fold(empty, |sums, position| {
+        let size = u(&position["size"]);
+        let entry = u(&position["entryPrice"]);
+        let quantity = ok(risk::quantity_of(size, entry));
+        PerpSideSums {
+            quantity: sums.quantity + quantity,
+            quantity_entry: sums.quantity_entry + quantity * entry,
+            collateral: sums.collateral + u(&position["collateral"]),
+            reserve: sums.reserve + ok(risk::reserve_of(size, u(&position["maxMoveBps"]))),
+            fees_owed: sums.fees_owed,
+        }
+    })
+}
+
+fn mark_results_of(value: &Value) -> MarkResults {
+    MarkResults { value: i(&value["value"]), withdraw: i(&value["withdraw"]), deposit: i(&value["deposit"]), fees: u(&value["fees"]) }
+}
+
+fn mark_results_json(results: &MarkResults) -> Value {
+    json!({
+        "value": s(results.value),
+        "withdraw": s(results.withdraw),
+        "deposit": s(results.deposit),
+        "fees": s(results.fees),
+    })
+}
+
+fn pool_mark_json(mark: &PoolMark) -> Value {
+    json!({ "value": s(mark.value), "withdraw": s(mark.withdraw), "deposit": s(mark.deposit) })
 }
 
 fn feed_json(state: &FeedNetting) -> Value {
@@ -552,6 +587,15 @@ fn reserve_case(function: &str, input: &Value) -> Value {
                 "reserve": s(portion.reserve),
             })
         }
+        "perpMarkResults" => {
+            let prices: Vec<u128> = array(&input["prices"]).iter().map(u).collect();
+            let results = ok(risk::perp_mark_results(&perp_side_of(&input["longs"]), &perp_side_of(&input["shorts"]), &prices));
+            mark_results_json(&results)
+        }
+        "gapPrices" => {
+            let prices = ok(risk::gap_prices(u(&input["price"]), u(&input["gapBufferBps"])));
+            json!({ "prices": prices.iter().map(|price| s(*price)).collect::<Vec<_>>() })
+        }
         other => panic!("no adapter for reserve.{other}"),
     }
 }
@@ -794,6 +838,27 @@ fn loss_order_case(function: &str, input: &Value) -> Value {
         "reduceOnlyAfter" => json!({
             "reduceOnly": waterfall::reduce_only_after(u(&input["backing"]), flag(&input["wasReduceOnly"]), flag(&input["startingCapacity"])),
         }),
+        "claimMarkResults" => {
+            let owed: Vec<u128> = array(&input["owed"]).iter().map(u).collect();
+            let results =
+                ok(waterfall::claim_mark_results(u(&input["premiums"]), u(&input["yesShares"]), u(&input["noShares"]), &owed));
+            mark_results_json(&results)
+        }
+        "markShares" => {
+            let shares = ok(waterfall::mark_shares(i(&input["result"]), u(&input["backingLayer"]), u(&input["cut"])));
+            json!({ "lps": s(shares.lps), "backers": s(shares.backers) })
+        }
+        "markValues" => {
+            let split = ok(waterfall::mark_values(&MarkInput {
+                results: mark_results_of(&input["results"]),
+                backing_layer: u(&input["backingLayer"]),
+                cut: u(&input["cut"]),
+                fee_reserve: u(&input["feeReserve"]),
+                fee_reserve_limit: u(&input["feeReserveLimit"]),
+                fee_cut: u(&input["feeCut"]),
+            }));
+            json!({ "lps": pool_mark_json(&split.lps), "backers": pool_mark_json(&split.backers) })
+        }
         other => panic!("no adapter for loss-order.{other}"),
     }
 }
@@ -887,6 +952,14 @@ fn claim_pricing_case(function: &str, input: &Value) -> Value {
         }
         "binaryYesFraction" => json!({
             "yesFraction": s(ok(odds::binary_yes_fraction(direction(&input["direction"]), i(&input["price"]), u(&input["strike"])))),
+        }),
+        "claimsOwed" => json!({
+            "owed": s(ok(odds::claims_owed(
+                u(&input["yesShares"]),
+                u(&input["noShares"]),
+                u(&input["yesValue"]),
+                u(&input["noValue"]),
+            ))),
         }),
         other => panic!("no adapter for claim-pricing.{other}"),
     }

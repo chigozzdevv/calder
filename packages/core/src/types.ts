@@ -66,4 +66,16 @@ export interface BidAsk {
   ask: bigint;
 }
 
+/**
+ * A market's results in a mark (section 12.7), from the vault's side in USDC base units, a gain
+ * positive: at the mark's prices, at its largest possible loss (for withdrawals) and at its largest
+ * possible gain (for deposits), and the fees its covers owe, counted in all three.
+ */
+export interface MarkResults {
+  value: bigint;
+  withdraw: bigint;
+  deposit: bigint;
+  fees: bigint;
+}
+
 export type Checked<T> = { ok: true; value: T } | { ok: false; reason: Refusal | CalderErrorCode };

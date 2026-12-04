@@ -7,6 +7,7 @@ import {
   PRICE_SCALE,
   SCALE,
   bpsOf,
+  divUp,
   max,
   min,
   mulDiv,
@@ -113,6 +114,14 @@ export function claimPayout(outcome: Outcome, shares: bigint, yesFraction: bigin
 /** A quote's maxCost: cost plus slippageBps of it, rounded down. */
 export function maxCost(cost: bigint, slippageBps: bigint): bigint {
   return cost + bpsOf(cost, slippageBps);
+}
+
+/**
+ * Section 12.7: what a claim market's shares are worth at `yesValue` and `noValue` per share, at SCALE,
+ * rounded up: a binary's fair odds, or an event market's buy-side prices.
+ */
+export function claimsOwed(yesShares: bigint, noShares: bigint, yesValue: bigint, noValue: bigint): bigint {
+  return divUp(yesShares * yesValue + noShares * noValue, SCALE);
 }
 
 /** Section 8.9: binds and sells on a binary stop 5 minutes before expiry. */

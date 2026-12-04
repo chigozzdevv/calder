@@ -1,6 +1,8 @@
 import { claimPayout } from "./claim-pricing.ts";
+import { splitFees } from "./fees.ts";
 import { PROTOCOL } from "./tiers.ts";
-import { SCALE, min, mulDiv, mulDivUp } from "./units.ts";
+import type { MarkResults } from "./types.ts";
+import { SCALE, max, min, mulDiv, mulDivUp } from "./units.ts";
 
 /** One app's ledger across all its markets (section 12): its layers and the past losses each one covered. */
 export interface AppLedger {
@@ -161,5 +163,73 @@ export function settleClaims(input: ClaimSettlementInput): ClaimSettlement {
     paid,
     tradingGain: input.premiums > paid ? input.premiums - paid : 0n,
     tradingLoss: paid > input.premiums ? paid - input.premiums : 0n,
+  };
+}
+
+/**
+ * Section 12.7: a claim market's results for its mark: its premiums less what its claims are worth
+ * at the largest of `owed`, never more than its larger side pays, since only one side wins; its
+ * larger side paid in full less its premiums (withdrawals); and its premiums kept with nothing owed
+ * (deposits). Claims owe no borrow fees.
+ */
+export function claimMarkResults(premiums: bigint, yesShares: bigint, noShares: bigint, owed: readonly bigint[]): MarkResults {
+  if (owed.length === 0) throw new RangeError("a mark needs a value");
+  const largest = max(yesShares, noShares);
+  const worth = min(owed.reduce((most, value) => max(most, value)), largest);
+  return { value: premiums - worth, withdraw: premiums - largest, deposit: premiums, fees: 0n };
+}
+
+export interface MarkShares {
+  lps: bigint;
+  backers: bigint;
+}
+
+/**
+ * Section 12.7: how one market's result in a mark falls to LPs and to its app's backers. A loss takes
+ * the backing layer first, the backing the market's own covers use and at most the app's backing,
+ * so the marks of an app's markets never count its backing twice, and LPs pay the rest. A gain is
+ * split by the blended cut, the backers' part rounded down. Repayments of earlier losses (section
+ * 12.3) aren't counted, since every market of the app would count them.
+ */
+export function markShares(result: bigint, backingLayer: bigint, cut: bigint): MarkShares {
+  if (result < 0n) {
+    const backers = min(-result, backingLayer);
+    return { lps: result + backers, backers: -backers };
+  }
+  const backers = mulDiv(result, cut, SCALE);
+  return { lps: result - backers, backers };
+}
+
+export interface MarkInput {
+  results: MarkResults;
+  /** The backing the market's own covers use, at most the app's backing. */
+  backingLayer: bigint;
+  /** The app's blended cut (section 12.2). */
+  cut: bigint;
+  /** The app's fee reserve, its limit and the backers' cut of the market's fees (section 12.2). */
+  feeReserve: bigint;
+  feeReserveLimit: bigint;
+  feeCut: bigint;
+}
+
+/** One pool's part of a market's mark: at the mark's prices, for withdrawals and for deposits. */
+export interface PoolMark {
+  value: bigint;
+  withdraw: bigint;
+  deposit: bigint;
+}
+
+/**
+ * Section 12.7: a market's mark for the vault's LPs and for its app's backers: each result through
+ * markShares, plus each pool's part of the fees owed as section 12.2 splits them.
+ */
+export function markValues(input: MarkInput): { lps: PoolMark; backers: PoolMark } {
+  const fees = splitFees(input.results.fees, input.feeReserve, input.feeReserveLimit, input.feeCut);
+  const value = markShares(input.results.value, input.backingLayer, input.cut);
+  const withdraw = markShares(input.results.withdraw, input.backingLayer, input.cut);
+  const deposit = markShares(input.results.deposit, input.backingLayer, input.cut);
+  return {
+    lps: { value: value.lps + fees.lps, withdraw: withdraw.lps + fees.lps, deposit: deposit.lps + fees.lps },
+    backers: { value: value.backers + fees.backers, withdraw: withdraw.backers + fees.backers, deposit: deposit.backers + fees.backers },
   };
 }

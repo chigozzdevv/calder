@@ -1,6 +1,6 @@
 import { PROTOCOL, TIERS } from "./tiers.ts";
-import type { Refusal, Side, Tier } from "./types.ts";
-import { BPS, SCALE, abs, bpsOfUp, divFloor, max, min, mulDiv, mulDivFloor, mulDivUp } from "./units.ts";
+import type { MarkResults, Refusal, Side, Tier } from "./types.ts";
+import { BPS, SCALE, abs, bpsOfUp, clamp, divFloor, max, min, mulDiv, mulDivFloor, mulDivUp } from "./units.ts";
 
 /** Quantity = size ÷ entry price, at SCALE: USDC base units per unit of the feed's price mantissa. */
 export function quantityOf(size: bigint, entryPrice: bigint): bigint {
@@ -180,4 +180,52 @@ export function settlePosition(
 /** Section 7.4: 0.5% of size, capped at the collateral left after the loss; it replaces the closing fees. */
 export function liquidate(collateral: bigint, pnlAtClose: bigint, borrowOwed: bigint, size: bigint): Settlement {
   return settlePosition(collateral, pnlAtClose, borrowOwed, { calder: 0n, app: 0n }, bpsOfUp(size, PROTOCOL.liquidationFeeBps));
+}
+
+/**
+ * One side of a perp market as its sums keep it (section 7.5): Σ quantity at SCALE, Σ quantity × entry
+ * price, Σ collateral and Σ reserve, with the side's borrow fees owed.
+ */
+export interface PerpSideSums {
+  quantity: bigint;
+  quantityEntry: bigint;
+  collateral: bigint;
+  reserve: bigint;
+  feesOwed: bigint;
+}
+
+/**
+ * Section 12.7: what one side's open positions win at `price`, negative when they lose, from its sums:
+ * Σ PnL rounded toward −∞, at most Σ reserve and at least the loss of all the collateral left after
+ * borrow fees.
+ */
+export function perpSideResult(side: Side, sums: PerpSideSums, price: bigint): bigint {
+  const total = price * sums.quantity;
+  const move = side === "long" ? total - sums.quantityEntry : sums.quantityEntry - total;
+  const left = sums.collateral - min(sums.feesOwed, sums.collateral);
+  return clamp(divFloor(move, SCALE), -left, sums.reserve);
+}
+
+/**
+ * Section 12.7: a perp market's results for its mark: its open positions at the lowest value over
+ * `prices`, every position owed its full reserve (withdrawals), and every position losing all its
+ * collateral (deposits), with the borrow fees owed counted in all three.
+ */
+export function perpMarkResults(longs: PerpSideSums, shorts: PerpSideSums, prices: readonly bigint[]): MarkResults {
+  if (prices.length === 0) throw new RangeError("a mark needs a price");
+  const values = prices.map((price) => -(perpSideResult("long", longs, price) + perpSideResult("short", shorts, price)));
+  const longFees = min(longs.feesOwed, longs.collateral);
+  const shortFees = min(shorts.feesOwed, shorts.collateral);
+  return {
+    value: values.reduce((lowest, value) => min(lowest, value)),
+    withdraw: -(longs.reserve + shorts.reserve),
+    deposit: longs.collateral - longFees + shorts.collateral - shortFees,
+    fees: longFees + shortFees,
+  };
+}
+
+/** Section 12.7: a closed market's last price moved by its tier's gap buffer each way, rounded away from it. */
+export function gapPrices(price: bigint, gapBufferBps: bigint): bigint[] {
+  const gap = bpsOfUp(price, gapBufferBps);
+  return [price - gap, price + gap];
 }

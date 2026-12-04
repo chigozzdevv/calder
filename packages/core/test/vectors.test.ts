@@ -75,6 +75,28 @@ function feed(positions: Input[]): core.FeedNetting {
   }, core.EMPTY_FEED_NETTING);
 }
 
+function perpSide(input: Input): core.PerpSideSums {
+  return input.positions.reduce(
+    (sums: core.PerpSideSums, position: Input) => {
+      const size = B(position.size);
+      const entry = B(position.entryPrice);
+      const quantity = core.quantityOf(size, entry);
+      return {
+        quantity: sums.quantity + quantity,
+        quantityEntry: sums.quantityEntry + quantity * entry,
+        collateral: sums.collateral + B(position.collateral),
+        reserve: sums.reserve + core.reserveOf(size, B(position.maxMoveBps)),
+        feesOwed: sums.feesOwed,
+      };
+    },
+    { quantity: 0n, quantityEntry: 0n, collateral: 0n, reserve: 0n, feesOwed: B(input.feesOwed) },
+  );
+}
+
+function markResults(input: Input): core.MarkResults {
+  return { value: B(input.value), withdraw: B(input.withdraw), deposit: B(input.deposit), fees: B(input.fees) };
+}
+
 function book(input: Input): core.ClaimBook {
   return {
     premiumsHeld: B(input.premiumsHeld),
@@ -196,6 +218,8 @@ const adapters: Record<string, Record<string, Adapter>> = {
       ({ refusal: core.removeCollateralRefusal(B(i.size), B(i.collateralAfter), B(i.pnl), B(i.borrowOwed), B(i.maxLeverage)) }),
     closedPortion: (i) =>
       toJson(core.closedPortion({ size: B(i.size), quantity: B(i.quantity), collateral: B(i.collateral), reserve: B(i.reserve) }, B(i.closeSize))),
+    perpMarkResults: (i) => toJson(core.perpMarkResults(perpSide(i.longs), perpSide(i.shorts), i.prices.map(B))),
+    gapPrices: (i) => toJson({ prices: core.gapPrices(B(i.price), B(i.gapBufferBps)) }),
   },
   capacity: {
     capacity: (i) => toJson({ lpAllocation: core.lpAllocation(B(i.backing), B(i.ratio)), capacity: core.capacity(B(i.backing), B(i.ratio)) }),
@@ -333,6 +357,19 @@ const adapters: Record<string, Record<string, Adapter>> = {
         }),
       ),
     reduceOnlyAfter: (i) => ({ reduceOnly: core.reduceOnlyAfter(B(i.backing), i.wasReduceOnly, i.startingCapacity) }),
+    claimMarkResults: (i) => toJson(core.claimMarkResults(B(i.premiums), B(i.yesShares), B(i.noShares), i.owed.map(B))),
+    markShares: (i) => toJson(core.markShares(B(i.result), B(i.backingLayer), B(i.cut))),
+    markValues: (i) =>
+      toJson(
+        core.markValues({
+          results: markResults(i.results),
+          backingLayer: B(i.backingLayer),
+          cut: B(i.cut),
+          feeReserve: B(i.feeReserve),
+          feeReserveLimit: B(i.feeReserveLimit),
+          feeCut: B(i.feeCut),
+        }),
+      ),
   },
   "digital-odds": {
     sqrt: (i) => toJson({ floor: core.sqrt(B(i.n)), ceil: core.sqrtUp(B(i.n)) }),
@@ -387,6 +424,7 @@ const adapters: Record<string, Record<string, Adapter>> = {
     binaryExpiryRefusal: (i) => ({ refusal: core.binaryExpiryRefusal(B(i.createdAt), B(i.expiresAt)) }),
     settlementWindow: (i) => checked(core.settlementWindow(B(i.expiresAt), B(i.startTime), B(i.endTime), B(i.downSlotsRatio))),
     binaryYesFraction: (i) => toJson({ yesFraction: core.binaryYesFraction(i.direction as Direction, B(i.price), B(i.strike)) }),
+    claimsOwed: (i) => toJson({ owed: core.claimsOwed(B(i.yesShares), B(i.noShares), B(i.yesValue), B(i.noValue)) }),
   },
   "tail-risk": {
     bookRisk: (i) => riskSummary(core.bookRisk(book(i)), true),

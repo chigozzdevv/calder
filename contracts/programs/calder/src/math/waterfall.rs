@@ -1,11 +1,13 @@
 //! Where money goes: a closing position's collateral (sections 7.3, 7.4 and 24.3), the app
-//! ledger's gains and loss order (sections 12.3 and 12.4), claim sales, claim settlements and
-//! pro-rata cuts.
+//! ledger's gains and loss order (sections 12.3 and 12.4), claim sales, claim settlements,
+//! pro-rata cuts, and how a mark splits a market's open result between LPs and backers (section
+//! 12.7).
 
 use anchor_lang::prelude::*;
 
+use super::fees::split_fees;
 use super::odds::claim_payout;
-use super::{add, bps_of_up, mul_div, mul_div_up, sub, MathResult, Outcome, SCALE};
+use super::{add, bps_of_up, mul_div, mul_div_up, signed, signed_add, signed_sub, sub, MathResult, Outcome, SCALE};
 use crate::constants::{LIQUIDATION_FEE_BPS, MIN_BACKING_TO_LEAVE_REDUCE_ONLY};
 use crate::errors::CalderError;
 
@@ -173,6 +175,102 @@ pub fn settle_claims(input: &ClaimSettlementInput) -> MathResult<ClaimSettlement
         paid,
         trading_gain: input.premiums.saturating_sub(paid),
         trading_loss: paid.saturating_sub(input.premiums),
+    })
+}
+
+/// A market's results in a mark (section 12.7), from the vault's side in USDC base units, a gain
+/// positive: at the mark's prices, at its largest possible loss (for withdrawals) and at its
+/// largest possible gain (for deposits), and the fees its covers owe, counted in all three.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkResults {
+    pub value: i128,
+    pub withdraw: i128,
+    pub deposit: i128,
+    pub fees: u128,
+}
+
+/// Section 12.7: a claim market's results for its mark: its premiums less what its claims are worth
+/// at the largest of `owed`, never more than its larger side pays, since only one side wins; its
+/// larger side paid in full less its premiums (withdrawals); and its premiums kept with nothing
+/// owed (deposits). Claims owe no borrow fees.
+pub fn claim_mark_results(premiums: u128, yes_shares: u128, no_shares: u128, owed: &[u128]) -> MathResult<MarkResults> {
+    let largest = yes_shares.max(no_shares);
+    let worth = owed.iter().copied().max().ok_or(CalderError::InvalidAmount)?.min(largest);
+    let premiums = signed(premiums)?;
+    Ok(MarkResults {
+        value: signed_sub(premiums, signed(worth)?)?,
+        withdraw: signed_sub(premiums, signed(largest)?)?,
+        deposit: premiums,
+        fees: 0,
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkShares {
+    pub lps: i128,
+    pub backers: i128,
+}
+
+/// Section 12.7: how one market's result in a mark falls to LPs and to its app's backers. A loss
+/// takes the backing layer first, the backing the market's own covers use and at most the app's
+/// backing, so the marks of an app's markets never count its backing twice, and LPs pay the rest. A
+/// gain is split by the blended cut, the backers' part rounded down. Repayments of earlier losses
+/// (section 12.3) aren't counted, since every market of the app would count them.
+pub fn mark_shares(result: i128, backing_layer: u128, cut: u128) -> MathResult<MarkShares> {
+    if result < 0 {
+        let backers = signed(result.unsigned_abs().min(backing_layer))?;
+        return Ok(MarkShares { lps: signed_add(result, backers)?, backers: -backers });
+    }
+    let backers = signed(mul_div(result.unsigned_abs(), cut, SCALE)?)?;
+    Ok(MarkShares { lps: signed_sub(result, backers)?, backers })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkInput {
+    pub results: MarkResults,
+    /// The backing the market's own covers use, at most the app's backing.
+    pub backing_layer: u128,
+    /// The app's blended cut (section 12.2).
+    pub cut: u128,
+    /// The app's fee reserve, its limit and the backers' cut of the market's fees (section 12.2).
+    pub fee_reserve: u128,
+    pub fee_reserve_limit: u128,
+    pub fee_cut: u128,
+}
+
+/// One pool's part of a market's mark: at the mark's prices, for withdrawals and for deposits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PoolMark {
+    pub value: i128,
+    pub withdraw: i128,
+    pub deposit: i128,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkSplit {
+    pub lps: PoolMark,
+    pub backers: PoolMark,
+}
+
+/// Section 12.7: a market's mark for the vault's LPs and for its app's backers: each result through
+/// `mark_shares`, plus each pool's part of the fees owed as section 12.2 splits them.
+pub fn mark_values(input: &MarkInput) -> MathResult<MarkSplit> {
+    let fees = split_fees(input.results.fees, input.fee_reserve, input.fee_reserve_limit, input.fee_cut)?;
+    let (lp_fees, backer_fees) = (signed(fees.lps)?, signed(fees.backers)?);
+    let value = mark_shares(input.results.value, input.backing_layer, input.cut)?;
+    let withdraw = mark_shares(input.results.withdraw, input.backing_layer, input.cut)?;
+    let deposit = mark_shares(input.results.deposit, input.backing_layer, input.cut)?;
+    Ok(MarkSplit {
+        lps: PoolMark {
+            value: signed_add(value.lps, lp_fees)?,
+            withdraw: signed_add(withdraw.lps, lp_fees)?,
+            deposit: signed_add(deposit.lps, lp_fees)?,
+        },
+        backers: PoolMark {
+            value: signed_add(value.backers, backer_fees)?,
+            withdraw: signed_add(withdraw.backers, backer_fees)?,
+            deposit: signed_add(deposit.backers, backer_fees)?,
+        },
     })
 }
 

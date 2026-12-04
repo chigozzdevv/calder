@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use anchor_lang::prelude::*;
 
 use super::fees::trading_fee;
+use super::waterfall::MarkResults;
 use super::{
     add, bps_of_up, div_floor, div_up, mul, mul_div, mul_div_floor, mul_div_truncating, mul_div_up, positive_part,
     signed, signed_add, signed_mul, signed_sub, sqrt_up, sub, Direction, MathResult, Side, BPS, PRICE_SCALE, SCALE,
@@ -271,6 +272,58 @@ pub fn auto_renew_due(side: Side, entry_price: u128, cap: u128, closing_price: u
         Side::Long => closing_price >= trigger,
         Side::Short => closing_price <= trigger,
     })
+}
+
+/// One side of a perp market as its sums keep it (section 7.5): Σ quantity at SCALE, Σ quantity ×
+/// entry price, Σ collateral and Σ reserve, with the side's borrow fees owed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PerpSideSums {
+    pub quantity: u128,
+    pub quantity_entry: u128,
+    pub collateral: u128,
+    pub reserve: u128,
+    pub fees_owed: u128,
+}
+
+/// Section 12.7: what one side's open positions win at `price`, negative when they lose, from its
+/// sums: Σ PnL rounded toward −∞, at most Σ reserve and at least the loss of all the collateral left
+/// after borrow fees.
+pub fn perp_side_result(side: Side, sums: &PerpSideSums, price: u128) -> MathResult<i128> {
+    let total = signed(mul(price, sums.quantity)?)?;
+    let entries = signed(sums.quantity_entry)?;
+    let movement = match side {
+        Side::Long => signed_sub(total, entries)?,
+        Side::Short => signed_sub(entries, total)?,
+    };
+    let left = signed(sums.collateral - sums.fees_owed.min(sums.collateral))?;
+    Ok(div_floor(movement, signed(SCALE)?)?.clamp(-left, signed(sums.reserve)?))
+}
+
+/// Section 12.7: a perp market's results for its mark: its open positions at the lowest value over
+/// `prices`, every position owed its full reserve (withdrawals), and every position losing all its
+/// collateral (deposits), with the borrow fees owed counted in all three.
+pub fn perp_mark_results(longs: &PerpSideSums, shorts: &PerpSideSums, prices: &[u128]) -> MathResult<MarkResults> {
+    let mut lowest: Option<i128> = None;
+    for price in prices {
+        let owed = signed_add(perp_side_result(Side::Long, longs, *price)?, perp_side_result(Side::Short, shorts, *price)?)?;
+        let value = owed.checked_neg().ok_or(CalderError::MathOverflow)?;
+        lowest = Some(lowest.map_or(value, |current| current.min(value)));
+    }
+    let long_fees = longs.fees_owed.min(longs.collateral);
+    let short_fees = shorts.fees_owed.min(shorts.collateral);
+    Ok(MarkResults {
+        value: lowest.ok_or(CalderError::InvalidAmount)?,
+        withdraw: signed(add(longs.reserve, shorts.reserve)?)?.checked_neg().ok_or(CalderError::MathOverflow)?,
+        deposit: signed(add(longs.collateral - long_fees, shorts.collateral - short_fees)?)?,
+        fees: add(long_fees, short_fees)?,
+    })
+}
+
+/// Section 12.7: a closed market's last price moved by its tier's gap buffer each way, rounded away
+/// from it.
+pub fn gap_prices(price: u128, gap_buffer_bps: u128) -> MathResult<[u128; 2]> {
+    let gap = bps_of_up(price, gap_buffer_bps)?;
+    Ok([sub(price, gap)?, add(price, gap)?])
 }
 
 /// ceil(√((1 − α) ÷ α) × 1e18) for α = 1%: √99.

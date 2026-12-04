@@ -1,6 +1,6 @@
 {
   "module": "reserve",
-  "description": "Sections 7.1 to 7.4 on SOL-USD (Pyth exponent −8). Sizes, collateral, reserves, PnL and fees in USDC base units; prices as Pyth mantissas; max moves and margins in basis points; quantity = floor(size × 1e18 ÷ entry). reserveOf: ceil(size × max move). capPrice: long ceil(entry × (1 + max move)), short floor(entry × (1 − max move)). capReached: a long's closing price at or above its cap price, a short's at or below it. maxMoveLimitBps: min(10 × typical daily move rounded down to a whole percent, 100%). pnl: floor(quantity × move ÷ 1e18), at most the reserve. liquidationPrice: entry ∓ floor((collateral − borrow − ceil(margin × size)) × 1e18 ÷ quantity). settlePosition and liquidate take borrow fees, then PnL, then Calder's and the app's closing fees, then the reward, each capped by what is left.",
+  "description": "Sections 7.1 to 7.4 on SOL-USD (Pyth exponent −8). Sizes, collateral, reserves, PnL and fees in USDC base units; prices as Pyth mantissas; max moves and margins in basis points; quantity = floor(size × 1e18 ÷ entry). reserveOf: ceil(size × max move). capPrice: long ceil(entry × (1 + max move)), short floor(entry × (1 − max move)). capReached: a long's closing price at or above its cap price, a short's at or below it. maxMoveLimitBps: min(10 × typical daily move rounded down to a whole percent, 100%). pnl: floor(quantity × move ÷ 1e18), at most the reserve. liquidationPrice: entry ∓ floor((collateral − borrow − ceil(margin × size)) × 1e18 ÷ quantity). settlePosition and liquidate take borrow fees, then PnL, then Calder's and the app's closing fees, then the reward, each capped by what is left. perpMarkResults marks a perp market (section 12.7) from each side's sums, built from positions { size, entryPrice, collateral, maxMoveBps } (quantity as above, Σ quantity × entry, Σ collateral, Σ reserve) and the side's borrow fees owed: each side's open result is floor((price × Σ quantity − Σ quantity × entry) ÷ 1e18) for longs (negated for shorts), held between −(collateral − min(fees, collateral)) and Σ reserve; value is the vault's lowest result over the prices, withdraw −Σ reserve, deposit Σ (collateral − min(fees, collateral)) and fees Σ min(fees, collateral). gapPrices: price ∓ ceil(price × gap buffer).",
   "cases": [
     {
       "name": "2,500 at 50% max move reserves 1,250",
@@ -1059,6 +1059,433 @@
         "quantity": "3",
         "collateral": "3",
         "reserve": "0"
+      }
+    },
+    {
+      "name": "path A: the SolPerps long marked at $110 owes its 250 profit",
+      "source": "sections 12.7 and 21.1 path A",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "0",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "11000000000"
+        ]
+      },
+      "expected": {
+        "value": "-250000000",
+        "withdraw": "-1250000000",
+        "deposit": "500000000",
+        "fees": "0"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "-250",
+          "scale": 6
+        },
+        {
+          "field": "withdraw",
+          "figure": "-1250",
+          "scale": 6
+        },
+        {
+          "field": "deposit",
+          "figure": "500",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path B: marked at $92 the long's 200 loss is the vault's gain",
+      "source": "sections 12.7 and 21.1 path B",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "0",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "9200000000"
+        ]
+      },
+      "expected": {
+        "value": "200000000",
+        "withdraw": "-1250000000",
+        "deposit": "500000000",
+        "fees": "0"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "200",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path D: past the cap price the long is owed only its reserve",
+      "source": "sections 12.7 and 21.1 path D",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "0",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "16000000000"
+        ]
+      },
+      "expected": {
+        "value": "-1250000000",
+        "withdraw": "-1250000000",
+        "deposit": "500000000",
+        "fees": "0"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "-1250",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path E: a gap to $75 collects only the 497.50 left after 2.50 of borrow fees",
+      "source": "sections 7.5, 12.5, 12.7 and 21.1 path E",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "2500000",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "7500000000"
+        ]
+      },
+      "expected": {
+        "value": "497500000",
+        "withdraw": "-1250000000",
+        "deposit": "497500000",
+        "fees": "2500000"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "497.50",
+          "scale": 6
+        },
+        {
+          "field": "deposit",
+          "figure": "497.50",
+          "scale": 6
+        },
+        {
+          "field": "fees",
+          "figure": "2.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a long and a short in one market at $75: the short's 625 against the long's 497.50",
+      "source": "sections 12.7 and 21.1 path E",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "2500000",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "prices": [
+          "7500000000"
+        ]
+      },
+      "expected": {
+        "value": "-127500000",
+        "withdraw": "-2500000000",
+        "deposit": "997500000",
+        "fees": "2500000"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "-127.50",
+          "scale": 6
+        },
+        {
+          "field": "withdraw",
+          "figure": "-2500",
+          "scale": 6
+        },
+        {
+          "field": "deposit",
+          "figure": "997.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "outside trading hours the long counts at $110 moved 3% against the vault",
+      "source": "section 12.7",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "0",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "10670000000",
+          "11330000000"
+        ]
+      },
+      "expected": {
+        "value": "-332500000",
+        "withdraw": "-1250000000",
+        "deposit": "500000000",
+        "fees": "0"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "-332.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "two longs at different entries net their PnL at $110",
+      "source": "section 12.7",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "0",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            },
+            {
+              "size": "1000000000",
+              "entryPrice": "12000000000",
+              "collateral": "200000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "11000000000"
+        ]
+      },
+      "expected": {
+        "value": "-166666666",
+        "withdraw": "-1750000000",
+        "deposit": "700000000",
+        "fees": "0"
+      }
+    },
+    {
+      "name": "fees owed above the collateral count only the collateral",
+      "source": "section 7.5",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "600000000",
+          "positions": [
+            {
+              "size": "2500000000",
+              "entryPrice": "10000000000",
+              "collateral": "500000000",
+              "maxMoveBps": "5000"
+            }
+          ]
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "9000000000"
+        ]
+      },
+      "expected": {
+        "value": "0",
+        "withdraw": "-1250000000",
+        "deposit": "0",
+        "fees": "500000000"
+      }
+    },
+    {
+      "name": "a market with no open positions marks at zero",
+      "source": "section 12.7",
+      "function": "perpMarkResults",
+      "input": {
+        "longs": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "shorts": {
+          "feesOwed": "0",
+          "positions": []
+        },
+        "prices": [
+          "10000000000"
+        ]
+      },
+      "expected": {
+        "value": "0",
+        "withdraw": "0",
+        "deposit": "0",
+        "fees": "0"
+      }
+    },
+    {
+      "name": "Tier 1's 3% gap buffer on $110",
+      "source": "section 12.7",
+      "function": "gapPrices",
+      "input": {
+        "price": "11000000000",
+        "gapBufferBps": "300"
+      },
+      "expected": {
+        "prices": [
+          "10670000000",
+          "11330000000"
+        ]
+      },
+      "specFigures": [
+        {
+          "field": "prices.0",
+          "figure": "106.70",
+          "scale": 8
+        },
+        {
+          "field": "prices.1",
+          "figure": "113.30",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "Tier 3's 15% gap buffer on $20",
+      "source": "section 12.7",
+      "function": "gapPrices",
+      "input": {
+        "price": "2000000000",
+        "gapBufferBps": "1500"
+      },
+      "expected": {
+        "prices": [
+          "1700000000",
+          "2300000000"
+        ]
+      },
+      "specFigures": [
+        {
+          "field": "prices.0",
+          "figure": "17",
+          "scale": 8
+        },
+        {
+          "field": "prices.1",
+          "figure": "23",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "the gap rounds away from the last price",
+      "source": "section 12.7, rounding",
+      "function": "gapPrices",
+      "input": {
+        "price": "3",
+        "gapBufferBps": "300"
+      },
+      "expected": {
+        "prices": [
+          "2",
+          "4"
+        ]
       }
     }
   ]
