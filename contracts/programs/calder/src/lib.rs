@@ -241,4 +241,8 @@ pub mod calder {
     pub fn auto_renew_position(ctx: Context<AutoRenewPosition>) -> Result<()> {
         instructions::keeper::renew::auto_renew_position(ctx)
     }
+
+    pub fn top_up_claim_book(ctx: Context<TopUpClaimBook>) -> Result<()> {
+        instructions::keeper::topup::top_up_claim_book(ctx)
+    }
 }

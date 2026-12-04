@@ -13,7 +13,7 @@ pub use admin::{feeds::*, pause::*, protocol::*, timelock::*, venues::*};
 pub use apps::{markets::*, register::*, tags::*, update::*};
 pub use claims::ClaimOrder;
 pub use claims::{bind::*, redeem::*, sell::*};
-pub use keeper::{cap::*, liquidate::*, renew::*};
+pub use keeper::{cap::*, liquidate::*, renew::*, topup::*};
 pub use perps::{adjust::*, bind::*, close::*, renew::*, update::*};
 pub use perps::{Adjustment, BindApproval, PerpOrder, PositionSettings, SignerApproval};
 pub use pools::{complete::*, deposit::*, withdraw::*};
