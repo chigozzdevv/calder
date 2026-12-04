@@ -104,6 +104,7 @@ pub struct PositionBound {
     pub auto_renew: bool,
     pub calder_fee: u64,
     pub app_fee: u64,
+    pub fill: u64,
 }
 
 #[event]
@@ -127,6 +128,7 @@ pub struct PositionClosed {
     pub app_fee: u64,
     pub to_owner: u64,
     pub size_left: u64,
+    pub fill: u64,
 }
 
 #[event]

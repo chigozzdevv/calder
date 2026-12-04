@@ -37,6 +37,11 @@ pub struct Position {
     /// Opening fees paid at bind and at renewals, and borrow fees paid, for display.
     pub open_fees_paid: u64,
     pub borrow_fees_paid: u64,
+    /// The market's effective ratio when the position bound or last renewed (section 11.1), at
+    /// SCALE, and whether its app was then on starting capacity (section 11.2). The backing its
+    /// reserve uses follows from them, so closes release exactly what the bind or renewal added.
+    pub ratio: u128,
+    pub starting_capacity: bool,
     pub escrow_bump: u8,
     pub bump: u8,
 }

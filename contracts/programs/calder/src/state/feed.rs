@@ -1,7 +1,10 @@
 use anchor_lang::prelude::*;
+use pyth_solana_receiver_sdk::price_update::{PriceUpdateV2, VerificationLevel};
 
 use crate::constants::Tier;
+use crate::errors::CalderError;
 use crate::math::netting::FeedNetting;
+use crate::math::{mul, BPS};
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, InitSpace)]
 pub enum AssetClass {
@@ -155,6 +158,15 @@ pub struct Feed {
     pub bump: u8,
 }
 
+/// A Pyth price valid for an action on its feed (section 10.1): the price and confidence as
+/// mantissas in the feed's precision, and the update's publish time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OraclePrice {
+    pub price: u128,
+    pub conf: u128,
+    pub publish_time: i64,
+}
+
 impl Feed {
     pub const SEED: &'static [u8] = b"feed";
     pub const MAX_SYMBOL_LEN: usize = 16;
@@ -162,5 +174,30 @@ impl Feed {
     /// The vault's net size on the feed: longs minus shorts across every app.
     pub fn net_size(&self) -> i128 {
         i128::from(self.long_size) - i128::from(self.short_size)
+    }
+
+    /// Section 10.1: reads a fully verified update for this feed that is at most the tier's max
+    /// price age old, has a confidence band within the tier's limit and is at least as new as the
+    /// last update used, which it then becomes. Any other update is refused with StaleOracle.
+    pub fn use_price(&mut self, update: &PriceUpdateV2, now: i64) -> Result<OraclePrice> {
+        let message = &update.price_message;
+        require!(
+            message.feed_id == self.pyth_feed_id && message.exponent == self.exponent,
+            CalderError::InvalidAccount
+        );
+        let limits = self.tier.limits();
+        let fresh = now.checked_sub(message.publish_time).is_some_and(|age| age <= limits.max_price_age_seconds);
+        require!(
+            matches!(update.verification_level, VerificationLevel::Full)
+                && message.publish_time >= self.last_publish_time
+                && fresh
+                && message.price > 0,
+            CalderError::StaleOracle
+        );
+        let price = u128::from(message.price.unsigned_abs());
+        let conf = u128::from(message.conf);
+        require!(mul(conf, BPS)? <= mul(price, limits.max_confidence_bps)?, CalderError::StaleOracle);
+        self.last_publish_time = message.publish_time;
+        Ok(OraclePrice { price, conf, publish_time: message.publish_time })
     }
 }

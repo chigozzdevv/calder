@@ -11,6 +11,8 @@ pub mod relayers;
 // next to it, at the crate root.
 pub use admin::{feeds::*, pause::*, protocol::*, timelock::*, venues::*};
 pub use apps::{markets::*, register::*, tags::*, update::*};
+pub use perps::{adjust::*, bind::*, close::*, renew::*, update::*};
+pub use perps::{Adjustment, BindApproval, PerpOrder, PositionSettings, SignerApproval};
 pub use pools::{complete::*, deposit::*, withdraw::*};
 pub use relayers::{bond::*, register::*};
 
@@ -22,7 +24,7 @@ use anchor_spl::token::{self, Transfer};
 
 use crate::constants::DOMAIN;
 use crate::errors::CalderError;
-use crate::state::Vault;
+use crate::state::{App, AppAuthorization, Vault};
 
 const ED25519_PROGRAM_ID: Pubkey = pubkey!("Ed25519SigVerify111111111111111111111111111");
 const SIGNATURE_OFFSETS_START: usize = 2;
@@ -82,6 +84,40 @@ pub fn ed25519_signed(instructions: &AccountInfo, signer: &Pubkey, message: &[u8
         index += 1;
     }
     false
+}
+
+/// A message a backend signer must have signed for an action, and the last second it is valid.
+pub struct SignedMessage {
+    pub message: Vec<u8>,
+    pub expires_at: i64,
+}
+
+/// Section 15: the app approves an action. A program-id app signs the call with its app address;
+/// a backend-signer app signs `signed` with its signer key in an Ed25519 instruction of the same
+/// transaction, used no later than its expiry (QuoteExpired otherwise). A missing or invalid
+/// approval is Unauthorized.
+pub fn require_app_approval(
+    app: &App,
+    app_address: Option<&AccountInfo>,
+    instructions: &AccountInfo,
+    signed: Option<SignedMessage>,
+    now: i64,
+) -> Result<()> {
+    match app.authorization {
+        AppAuthorization::Program(program) => {
+            let signed_by_app =
+                app_address.is_some_and(|address| address.is_signer && address.key() == App::app_address(&program));
+            require!(signed_by_app, CalderError::Unauthorized);
+        }
+        AppAuthorization::Signer(key) => {
+            let Some(approval) = signed else {
+                return err!(CalderError::Unauthorized);
+            };
+            require!(now <= approval.expires_at, CalderError::QuoteExpired);
+            require!(ed25519_signed(instructions, &key, &approval.message), CalderError::Unauthorized);
+        }
+    }
+    Ok(())
 }
 
 /// Reads an account the instruction couldn't type in its accounts struct, checking its owner and,

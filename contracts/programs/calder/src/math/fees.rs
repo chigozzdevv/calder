@@ -30,22 +30,41 @@ pub fn backers_cut(ratio: u128, starting_capacity: bool) -> MathResult<u128> {
     Ok(MAX_BACKERS_CUT.min(mul_div(FIRST_LOSS_BONUS, SCALE, add(SCALE, ratio)?)?))
 }
 
-/// Σ (capacity used × ratio) ÷ Σ capacity used, or the earning market's ratio when nothing is used.
-pub fn weighted_ratio(uses: &[CapacityUse], fallback_ratio: u128) -> MathResult<u128> {
-    let used = capacity_used(uses)?;
-    if used == 0 {
-        return Ok(fallback_ratio);
-    }
+fn weighted_capacity(uses: &[CapacityUse]) -> MathResult<u128> {
     let mut weighted = 0u128;
     for usage in uses {
         weighted = add(weighted, mul(usage.capacity, usage.ratio)?)?;
     }
-    Ok(weighted / used)
+    Ok(weighted)
+}
+
+/// Σ (capacity used × ratio) ÷ Σ capacity used, or the earning market's ratio when nothing is used.
+pub fn weighted_ratio(uses: &[CapacityUse], fallback_ratio: u128) -> MathResult<u128> {
+    Ok(weighted_ratio_of(weighted_capacity(uses)?, capacity_used(uses)?, fallback_ratio))
+}
+
+/// `weighted_ratio` from the sums an app keeps: Σ (capacity used × ratio) and Σ capacity used.
+pub fn weighted_ratio_of(weighted_capacity: u128, capacity_used: u128, fallback_ratio: u128) -> u128 {
+    if capacity_used == 0 {
+        return fallback_ratio;
+    }
+    weighted_capacity / capacity_used
 }
 
 /// 5% × the app's backing × the weighted ratio (section 12.2), rounded down.
 pub fn fee_reserve_limit(backing: u128, uses: &[CapacityUse], fallback_ratio: u128) -> MathResult<u128> {
-    mul_div(mul(backing, FEE_RESERVE_LIMIT_BPS)?, weighted_ratio(uses, fallback_ratio)?, BPS * SCALE)
+    fee_reserve_limit_of(backing, weighted_capacity(uses)?, capacity_used(uses)?, fallback_ratio)
+}
+
+/// `fee_reserve_limit` from the sums an app keeps.
+pub fn fee_reserve_limit_of(
+    backing: u128,
+    weighted_capacity: u128,
+    capacity_used: u128,
+    fallback_ratio: u128,
+) -> MathResult<u128> {
+    let ratio = weighted_ratio_of(weighted_capacity, capacity_used, fallback_ratio);
+    mul_div(mul(backing, FEE_RESERVE_LIMIT_BPS)?, ratio, BPS * SCALE)
 }
 
 /// min(90%, first-loss bonus × backing used ÷ capacity used) over the covers counted, or the tier
@@ -54,11 +73,23 @@ pub fn blended_cut(uses: &[CapacityUse], fallback_ratio: u128, starting_capacity
     if starting_capacity {
         return Ok(0);
     }
-    let used = capacity_used(uses)?;
-    if used == 0 {
+    blended_cut_of(backing_used(uses)?, capacity_used(uses)?, fallback_ratio, false)
+}
+
+/// `blended_cut` from the sums an app keeps: Σ backing used and Σ capacity used.
+pub fn blended_cut_of(
+    backing_used: u128,
+    capacity_used: u128,
+    fallback_ratio: u128,
+    starting_capacity: bool,
+) -> MathResult<u128> {
+    if starting_capacity {
+        return Ok(0);
+    }
+    if capacity_used == 0 {
         return backers_cut(fallback_ratio, false);
     }
-    Ok(MAX_BACKERS_CUT.min(mul_div(FIRST_LOSS_BONUS, backing_used(uses)?, used)?))
+    Ok(MAX_BACKERS_CUT.min(mul_div(FIRST_LOSS_BONUS, backing_used, capacity_used)?))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

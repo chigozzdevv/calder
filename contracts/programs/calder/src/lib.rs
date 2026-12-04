@@ -166,4 +166,33 @@ pub mod calder {
     ) -> Result<()> {
         instructions::pools::complete::complete_backing_withdrawals(ctx)
     }
+
+    pub fn bind_position(ctx: Context<BindPosition>, order: PerpOrder, approval: Option<BindApproval>) -> Result<()> {
+        instructions::perps::bind::bind_position(ctx, order, approval)
+    }
+
+    pub fn adjust_position(ctx: Context<AdjustPosition>, adjustment: Adjustment) -> Result<()> {
+        instructions::perps::adjust::adjust_position(ctx, adjustment)
+    }
+
+    pub fn close_position(
+        ctx: Context<ClosePosition>,
+        size: Option<u64>,
+        limit_price: Option<u64>,
+        approval: Option<SignerApproval>,
+    ) -> Result<()> {
+        instructions::perps::close::close_position(ctx, size, limit_price, approval)
+    }
+
+    pub fn renew_position(ctx: Context<RenewPosition>, approval: Option<SignerApproval>) -> Result<()> {
+        instructions::perps::renew::renew_position(ctx, approval)
+    }
+
+    pub fn update_position(
+        ctx: Context<UpdatePosition>,
+        settings: PositionSettings,
+        approval: Option<SignerApproval>,
+    ) -> Result<()> {
+        instructions::perps::update::update_position(ctx, settings, approval)
+    }
 }

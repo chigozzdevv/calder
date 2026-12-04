@@ -1,6 +1,11 @@
 use anchor_lang::prelude::*;
 
-use crate::math::waterfall::AppLedger;
+use super::vault::Vault;
+use crate::errors::CalderError;
+use crate::math::capacity::{flow_capacity_multiplier, flow_fee_multiplier, flow_position_of, flow_score_active};
+use crate::math::fees::{backers_cut, blended_cut_of, fee_reserve_limit_of, split_fees};
+use crate::math::waterfall::{apply_gain, apply_loss, reduce_only_after, AppLedger};
+use crate::math::{add, add_u64, sub_u64, MathResult, SCALE, SECONDS_PER_DAY};
 
 /// How an app approves the trades it sends (section 15).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
@@ -32,6 +37,33 @@ pub struct FlowScore {
     /// Σ over fills with a final 60-second markout of markout ÷ fee rate, at SCALE, rounded up.
     pub term_sum: i128,
     pub terms: u64,
+}
+
+impl FlowScore {
+    /// Counts a fill toward the score's history (section 11.6).
+    pub fn record_fill(&mut self, now: i64) -> MathResult<()> {
+        if self.fills == 0 {
+            self.first_fill_at = now;
+        }
+        self.fills = self.fills.checked_add(1).ok_or(CalderError::MathOverflow)?;
+        Ok(())
+    }
+
+    /// Section 11.6: the capacity multiplier on the tier ratio and the multiplier on Calder's
+    /// trading fee, at SCALE. Both stay at 1 until the score is active and has at least one final
+    /// 60-second markout to average.
+    pub fn multipliers(&self, now: i64) -> MathResult<(u128, u128)> {
+        let history_days = if self.fills == 0 {
+            0
+        } else {
+            u128::from(now.saturating_sub(self.first_fill_at).max(0).unsigned_abs()) / SECONDS_PER_DAY
+        };
+        if self.terms == 0 || !flow_score_active(history_days, u128::from(self.fills)) {
+            return Ok((SCALE, SCALE));
+        }
+        let position = flow_position_of(self.term_sum, u128::from(self.terms))?;
+        Ok((flow_capacity_multiplier(position), flow_fee_multiplier(position)?))
+    }
 }
 
 /// A registered app (section 15). Seeds: ["app", id], with ids handed out in order by the protocol.
@@ -70,6 +102,65 @@ impl App {
 
     pub fn on_starting_capacity(&self) -> bool {
         !self.backed
+    }
+
+    /// Its markets take no new risk: it paused itself or its backing was used up (section 6.6).
+    pub fn is_reduce_only(&self) -> bool {
+        self.paused || self.reduce_only
+    }
+
+    fn refresh_reduce_only(&mut self) {
+        self.reduce_only = reduce_only_after(self.ledger.backing, self.reduce_only, self.on_starting_capacity());
+    }
+
+    /// Section 12.2: splits fees earned on one of the app's markets, of effective ratio `ratio`,
+    /// with the app's capacity as it stands, which the caller makes include the cover that earned
+    /// them. The protocol's share waits in the vault, the fee reserve and backers' shares join the
+    /// app's ledger and the LPs' share joins LP capital.
+    pub fn credit_fees(&mut self, vault: &mut Vault, ratio: u128, fees: u128) -> Result<()> {
+        if fees == 0 {
+            return Ok(());
+        }
+        let capacity = &self.capacity;
+        let limit =
+            fee_reserve_limit_of(self.ledger.backing, capacity.weighted_capacity, capacity.capacity_used, ratio)?;
+        let cut = backers_cut(ratio, self.on_starting_capacity())?;
+        let split = split_fees(fees, self.ledger.fee_reserve, limit, cut)?;
+        vault.protocol_fees = add_u64(vault.protocol_fees, split.protocol)?;
+        vault.lp_capital = add_u64(vault.lp_capital, split.lps)?;
+        self.ledger.fee_reserve = add(self.ledger.fee_reserve, split.fee_reserve)?;
+        self.ledger.backing = add(self.ledger.backing, split.backers)?;
+        self.refresh_reduce_only();
+        Ok(())
+    }
+
+    /// Section 12.3: a trading gain repays LPs, the fee reserve and backers for earlier losses,
+    /// and the rest is split by the blended cut over the app's capacity as it stands, which the
+    /// caller makes include the covers that produced the gain.
+    pub fn book_gain(&mut self, vault: &mut Vault, ratio: u128, gain: u128) -> Result<()> {
+        if gain == 0 {
+            return Ok(());
+        }
+        let capacity = &self.capacity;
+        let cut = blended_cut_of(capacity.backing_used, capacity.capacity_used, ratio, self.on_starting_capacity())?;
+        let (ledger, gain_use) = apply_gain(&self.ledger, gain, cut)?;
+        self.ledger = ledger;
+        vault.lp_capital = add_u64(vault.lp_capital, add(gain_use.lp_repaid, gain_use.lps)?)?;
+        self.refresh_reduce_only();
+        Ok(())
+    }
+
+    /// Section 12.4: a trading loss the losing traders' margin didn't cover is paid by the app's
+    /// backing, then its fee reserve, then LPs.
+    pub fn book_loss(&mut self, vault: &mut Vault, loss: u128) -> Result<()> {
+        if loss == 0 {
+            return Ok(());
+        }
+        let (ledger, paid) = apply_loss(&self.ledger, loss)?;
+        self.ledger = ledger;
+        vault.lp_capital = sub_u64(vault.lp_capital, paid.lps)?;
+        self.refresh_reduce_only();
+        Ok(())
     }
 
     /// The app address of a program-id app: only that program can sign for it.

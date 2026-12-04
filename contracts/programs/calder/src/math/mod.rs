@@ -100,6 +100,16 @@ pub fn to_i64(value: i128) -> MathResult<i64> {
     i64::try_from(value).map_err(|_| CalderError::MathOverflow)
 }
 
+/// value + amount, for a u64 account field.
+pub fn add_u64(value: u64, amount: u128) -> MathResult<u64> {
+    to_u64(add(u128::from(value), amount)?)
+}
+
+/// value − amount, for a u64 account field.
+pub fn sub_u64(value: u64, amount: u128) -> MathResult<u64> {
+    to_u64(sub(u128::from(value), amount)?)
+}
+
 /// max(value, 0)
 pub fn positive_part(value: i128) -> u128 {
     if value > 0 {
