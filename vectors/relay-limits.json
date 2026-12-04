@@ -1,0 +1,2325 @@
+{
+  "module": "relay-limits",
+  "description": "Section 9.4 with the proposed limits: set depth 500 USDC, band 3¢ + 5¢ per minute and reference step 5¢ per minute over a time term capped at 2 minutes (both rounded down), updates at most 5 s old and 1 s ahead, first price from two keys within 1¢ and 60 s. Prices are USDC per share at 1e6, depths USDC base units, times Unix seconds. A state is { reference, readAt, bound, candidate }. sequence applies steps in order: a trade (bind or sale) returns { ok, state } or { ok: false, reason } and changes nothing when refused; a mark applies its updates in readAt order and returns { ok, stale, state }. depthAdjusted counts missing depth at 0 on the bid and 1 USDC on the ask; bound takes the more conservative of it and the reference. markout holds each side to the band around the fill's own update (thin sides at their signed price, empty sides at the fill's value) and reports the yes fair values at 1e18.",
+  "cases": [
+    {
+      "name": "band at the same second: 3 cents",
+      "source": "section 9.4",
+      "function": "band",
+      "input": {
+        "storedReadAt": "1798670000",
+        "readAt": "1798670000"
+      },
+      "expected": {
+        "timeTerm": "0",
+        "band": "30000",
+        "step": "0"
+      },
+      "specFigures": [
+        {
+          "field": "band",
+          "figure": "0.03",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "band after 24 seconds: 5 cents",
+      "source": "section 9.4",
+      "function": "band",
+      "input": {
+        "storedReadAt": "1798670000",
+        "readAt": "1798670024"
+      },
+      "expected": {
+        "timeTerm": "24",
+        "band": "50000",
+        "step": "20000"
+      },
+      "specFigures": [
+        {
+          "field": "band",
+          "figure": "0.05",
+          "scale": 6
+        },
+        {
+          "field": "step",
+          "figure": "0.02",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "band after 1 minute: 8 cents, step 5 cents",
+      "source": "section 9.4",
+      "function": "band",
+      "input": {
+        "storedReadAt": "1798670000",
+        "readAt": "1798670060"
+      },
+      "expected": {
+        "timeTerm": "60",
+        "band": "80000",
+        "step": "50000"
+      },
+      "specFigures": [
+        {
+          "field": "band",
+          "figure": "0.08",
+          "scale": 6
+        },
+        {
+          "field": "step",
+          "figure": "0.05",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "band after 2 minutes: 13 cents, step 10 cents",
+      "source": "section 9.4",
+      "function": "band",
+      "input": {
+        "storedReadAt": "1798670000",
+        "readAt": "1798670120"
+      },
+      "expected": {
+        "timeTerm": "120",
+        "band": "130000",
+        "step": "100000"
+      },
+      "specFigures": [
+        {
+          "field": "band",
+          "figure": "0.13",
+          "scale": 6
+        },
+        {
+          "field": "step",
+          "figure": "0.10",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a gap of more than 2 minutes is capped: still 13 and 10 cents",
+      "source": "section 9.4",
+      "function": "band",
+      "input": {
+        "storedReadAt": "1798670000",
+        "readAt": "1798670300"
+      },
+      "expected": {
+        "timeTerm": "120",
+        "band": "130000",
+        "step": "100000"
+      },
+      "specFigures": [
+        {
+          "field": "band",
+          "figure": "0.13",
+          "scale": 6
+        },
+        {
+          "field": "step",
+          "figure": "0.10",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a trade inside the band moves the reference by at most the step",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670060",
+            "update": {
+              "bid": "110000",
+              "ask": "120000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670060",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "90000",
+              "ask": "100000"
+            },
+            "readAt": "1798670060",
+            "bound": {
+              "bid": "90000",
+              "ask": "120000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a trade outside the band is refused and changes nothing; a mark still moves the reference",
+      "source": "sections 9.4 and 12.7",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670060",
+            "update": {
+              "bid": "130000",
+              "ask": "140000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670060",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "mark",
+            "now": "1798670060",
+            "updates": [
+              {
+                "bid": "130000",
+                "ask": "140000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670060",
+                "key": "relayer-a"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "90000",
+              "ask": "100000"
+            },
+            "readAt": "1798670060",
+            "bound": {
+              "bid": "90000",
+              "ask": "140000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "chained updates seconds apart can't add up the 3 cent allowance",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670001",
+            "update": {
+              "bid": "430000",
+              "ask": "530000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670001",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "trade",
+            "now": "1798670002",
+            "update": {
+              "bid": "460000",
+              "ask": "560000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670002",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "400833",
+              "ask": "500833"
+            },
+            "readAt": "1798670001",
+            "bound": {
+              "bid": "400833",
+              "ask": "530000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        }
+      ]
+    },
+    {
+      "name": "after a gap of more than 2 minutes one step is at most 10 cents and the band 13",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670300",
+            "update": {
+              "bid": "540000",
+              "ask": "640000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670300",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "trade",
+            "now": "1798670300",
+            "update": {
+              "bid": "530000",
+              "ask": "630000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670300",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "500000",
+              "ask": "600000"
+            },
+            "readAt": "1798670300",
+            "bound": {
+              "bid": "500000",
+              "ask": "630000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a real jump from 5 to 95 cents resumes after 17.4 minutes with marks every minute",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670060",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670060",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670120",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670120",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670180",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670180",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670240",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670240",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670300",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670300",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670360",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670360",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670420",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670420",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670480",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670480",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670540",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670540",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670600",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670600",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670660",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670660",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670720",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670720",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670780",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670780",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670840",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670840",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670900",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670900",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670960",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670960",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798671020",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798671020",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "trade",
+            "now": "1798671043",
+            "update": {
+              "bid": "940000",
+              "ask": "950000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798671043",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "trade",
+            "now": "1798671044",
+            "update": {
+              "bid": "940000",
+              "ask": "950000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798671044",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "90000",
+              "ask": "100000"
+            },
+            "readAt": "1798670060",
+            "bound": {
+              "bid": "90000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "140000",
+              "ask": "150000"
+            },
+            "readAt": "1798670120",
+            "bound": {
+              "bid": "140000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "190000",
+              "ask": "200000"
+            },
+            "readAt": "1798670180",
+            "bound": {
+              "bid": "190000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "240000",
+              "ask": "250000"
+            },
+            "readAt": "1798670240",
+            "bound": {
+              "bid": "240000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "290000",
+              "ask": "300000"
+            },
+            "readAt": "1798670300",
+            "bound": {
+              "bid": "290000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "340000",
+              "ask": "350000"
+            },
+            "readAt": "1798670360",
+            "bound": {
+              "bid": "340000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "390000",
+              "ask": "400000"
+            },
+            "readAt": "1798670420",
+            "bound": {
+              "bid": "390000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "440000",
+              "ask": "450000"
+            },
+            "readAt": "1798670480",
+            "bound": {
+              "bid": "440000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "490000",
+              "ask": "500000"
+            },
+            "readAt": "1798670540",
+            "bound": {
+              "bid": "490000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "540000",
+              "ask": "550000"
+            },
+            "readAt": "1798670600",
+            "bound": {
+              "bid": "540000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "590000",
+              "ask": "600000"
+            },
+            "readAt": "1798670660",
+            "bound": {
+              "bid": "590000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "640000",
+              "ask": "650000"
+            },
+            "readAt": "1798670720",
+            "bound": {
+              "bid": "640000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "690000",
+              "ask": "700000"
+            },
+            "readAt": "1798670780",
+            "bound": {
+              "bid": "690000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "740000",
+              "ask": "750000"
+            },
+            "readAt": "1798670840",
+            "bound": {
+              "bid": "740000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "790000",
+              "ask": "800000"
+            },
+            "readAt": "1798670900",
+            "bound": {
+              "bid": "790000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "840000",
+              "ask": "850000"
+            },
+            "readAt": "1798670960",
+            "bound": {
+              "bid": "840000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "890000",
+              "ask": "900000"
+            },
+            "readAt": "1798671020",
+            "bound": {
+              "bid": "890000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "910000",
+              "ask": "920000"
+            },
+            "readAt": "1798671044",
+            "bound": {
+              "bid": "910000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "with updates 5 minutes apart the same move resumes after about 41 minutes",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670300",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670300",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670600",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670600",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670900",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670900",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798671200",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798671200",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798671500",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798671500",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798671800",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798671800",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798672100",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798672100",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798672400",
+            "updates": [
+              {
+                "bid": "940000",
+                "ask": "950000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798672400",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "trade",
+            "now": "1798672483",
+            "update": {
+              "bid": "940000",
+              "ask": "950000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798672483",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "trade",
+            "now": "1798672484",
+            "update": {
+              "bid": "940000",
+              "ask": "950000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798672484",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "140000",
+              "ask": "150000"
+            },
+            "readAt": "1798670300",
+            "bound": {
+              "bid": "140000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "240000",
+              "ask": "250000"
+            },
+            "readAt": "1798670600",
+            "bound": {
+              "bid": "240000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "340000",
+              "ask": "350000"
+            },
+            "readAt": "1798670900",
+            "bound": {
+              "bid": "340000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "440000",
+              "ask": "450000"
+            },
+            "readAt": "1798671200",
+            "bound": {
+              "bid": "440000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "540000",
+              "ask": "550000"
+            },
+            "readAt": "1798671500",
+            "bound": {
+              "bid": "540000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "640000",
+              "ask": "650000"
+            },
+            "readAt": "1798671800",
+            "bound": {
+              "bid": "640000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "740000",
+              "ask": "750000"
+            },
+            "readAt": "1798672100",
+            "bound": {
+              "bid": "740000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "840000",
+              "ask": "850000"
+            },
+            "readAt": "1798672400",
+            "bound": {
+              "bid": "840000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "910000",
+              "ask": "920000"
+            },
+            "readAt": "1798672484",
+            "bound": {
+              "bid": "910000",
+              "ask": "950000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a thin side leaves its side of the reference unchanged and raises the bound",
+      "source": "sections 9.4 and 12.7",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670060",
+            "updates": [
+              {
+                "bid": "60000",
+                "ask": "300000",
+                "bidDepth": "500000000",
+                "askDepth": "250000000",
+                "readAt": "1798670060",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "trade",
+            "now": "1798670061",
+            "update": {
+              "bid": "60000",
+              "ask": "300000",
+              "bidDepth": "500000000",
+              "askDepth": "250000000",
+              "readAt": "1798670061",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "60000",
+              "ask": "50000"
+            },
+            "readAt": "1798670060",
+            "bound": {
+              "bid": "60000",
+              "ask": "650000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": false,
+          "reason": "DepthTooThin"
+        }
+      ]
+    },
+    {
+      "name": "an empty ask side signed at 1 USDC counts at the worst price in the bound",
+      "source": "sections 9.4 and 12.7",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "40000",
+            "ask": "50000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670060",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "1000000",
+                "bidDepth": "500000000",
+                "askDepth": "0",
+                "readAt": "1798670060",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "trade",
+            "now": "1798670061",
+            "update": {
+              "bid": "40000",
+              "ask": "60000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670061",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "readAt": "1798670060",
+            "bound": {
+              "bid": "40000",
+              "ask": "1000000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "40000",
+              "ask": "50833"
+            },
+            "readAt": "1798670061",
+            "bound": {
+              "bid": "40000",
+              "ask": "60000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "first price from two agreeing keys in one mark, read in the same second",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": null,
+          "readAt": null,
+          "bound": null,
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670000",
+            "update": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670000",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "mark",
+            "now": "1798670000",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670000",
+                "key": "relayer-b"
+              },
+              {
+                "bid": "45000",
+                "ask": "55000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670000",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "trade",
+            "now": "1798670001",
+            "update": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670001",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": true,
+          "stale": false,
+          "state": {
+            "reference": {
+              "bid": "45000",
+              "ask": "55000"
+            },
+            "readAt": "1798670000",
+            "bound": {
+              "bid": "45000",
+              "ask": "55000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "44167",
+              "ask": "54167"
+            },
+            "readAt": "1798670001",
+            "bound": {
+              "bid": "40000",
+              "ask": "54167"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "first price refused with one key",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": null,
+          "readAt": null,
+          "bound": null,
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670001",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670000",
+                "key": "relayer-a"
+              },
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670001",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "trade",
+            "now": "1798670002",
+            "update": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670002",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": null,
+            "readAt": "1798670001",
+            "bound": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "candidate": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670001",
+              "key": "relayer-a"
+            }
+          }
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        }
+      ]
+    },
+    {
+      "name": "first price refused for two disagreeing keys",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": null,
+          "readAt": null,
+          "bound": null,
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670000",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670000",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670010",
+            "updates": [
+              {
+                "bid": "50001",
+                "ask": "60000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670010",
+                "key": "relayer-b"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": null,
+            "readAt": "1798670000",
+            "bound": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "candidate": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670000",
+              "key": "relayer-a"
+            }
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": null,
+            "readAt": "1798670010",
+            "bound": {
+              "bid": "50001",
+              "ask": "60000"
+            },
+            "candidate": {
+              "bid": "50001",
+              "ask": "60000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670010",
+              "key": "relayer-b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "first price refused for updates more than 60 seconds apart, then set by the next agreeing key",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": null,
+          "readAt": null,
+          "bound": null,
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670000",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670000",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670061",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670061",
+                "key": "relayer-b"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670062",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670062",
+                "key": "relayer-a"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": null,
+            "readAt": "1798670000",
+            "bound": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "candidate": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670000",
+              "key": "relayer-a"
+            }
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": null,
+            "readAt": "1798670061",
+            "bound": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "candidate": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670061",
+              "key": "relayer-b"
+            }
+          }
+        },
+        {
+          "ok": true,
+          "stale": false,
+          "state": {
+            "reference": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "readAt": "1798670062",
+            "bound": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a thin update can't be a first price candidate",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": null,
+          "readAt": null,
+          "bound": null,
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "mark",
+            "now": "1798670000",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "100000000",
+                "askDepth": "500000000",
+                "readAt": "1798670000",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "mark",
+            "now": "1798670001",
+            "updates": [
+              {
+                "bid": "40000",
+                "ask": "50000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670001",
+                "key": "relayer-b"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": null,
+            "readAt": "1798670000",
+            "bound": {
+              "bid": "8000",
+              "ask": "50000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": true,
+          "stale": true,
+          "state": {
+            "reference": null,
+            "readAt": "1798670001",
+            "bound": {
+              "bid": "40000",
+              "ask": "50000"
+            },
+            "candidate": {
+              "bid": "40000",
+              "ask": "50000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670001",
+              "key": "relayer-b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "forward rule: an older update is refused, one in the same second is not",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "readAt": "1798670100",
+          "bound": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670099",
+            "update": {
+              "bid": "400000",
+              "ask": "500000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670099",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "mark",
+            "now": "1798670099",
+            "updates": [
+              {
+                "bid": "400000",
+                "ask": "500000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670099",
+                "key": "relayer-a"
+              }
+            ]
+          },
+          {
+            "kind": "trade",
+            "now": "1798670100",
+            "update": {
+              "bid": "400000",
+              "ask": "500000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670100",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "400000",
+              "ask": "500000"
+            },
+            "readAt": "1798670100",
+            "bound": {
+              "bid": "400000",
+              "ask": "500000"
+            },
+            "candidate": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "an update more than 5 seconds old or more than 1 second ahead is refused",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670016",
+            "update": {
+              "bid": "400000",
+              "ask": "500000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670010",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "trade",
+            "now": "1798670008",
+            "update": {
+              "bid": "400000",
+              "ask": "500000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670010",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "trade",
+            "now": "1798670015",
+            "update": {
+              "bid": "400000",
+              "ask": "500000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670010",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "trade",
+            "now": "1798670009",
+            "update": {
+              "bid": "400000",
+              "ask": "500000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670011",
+              "key": "relayer-a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": true,
+          "state": {
+            "reference": {
+              "bid": "400000",
+              "ask": "500000"
+            },
+            "readAt": "1798670010",
+            "bound": {
+              "bid": "400000",
+              "ask": "500000"
+            },
+            "candidate": null
+          }
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        }
+      ]
+    },
+    {
+      "name": "an update with the bid above the ask is not valid",
+      "source": "section 9.4",
+      "function": "sequence",
+      "input": {
+        "state": {
+          "reference": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "readAt": "1798670000",
+          "bound": {
+            "bid": "400000",
+            "ask": "500000"
+          },
+          "candidate": null
+        },
+        "steps": [
+          {
+            "kind": "trade",
+            "now": "1798670001",
+            "update": {
+              "bid": "510000",
+              "ask": "500000",
+              "bidDepth": "500000000",
+              "askDepth": "500000000",
+              "readAt": "1798670001",
+              "key": "relayer-a"
+            }
+          },
+          {
+            "kind": "mark",
+            "now": "1798670001",
+            "updates": [
+              {
+                "bid": "510000",
+                "ask": "500000",
+                "bidDepth": "500000000",
+                "askDepth": "500000000",
+                "readAt": "1798670001",
+                "key": "relayer-a"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        },
+        {
+          "ok": false,
+          "reason": "SourceStale"
+        }
+      ]
+    },
+    {
+      "name": "a thin side counts its missing depth at the worst price",
+      "source": "section 12.7",
+      "function": "depthAdjusted",
+      "input": {
+        "reference": {
+          "bid": "40000",
+          "ask": "60000"
+        },
+        "update": {
+          "bid": "50000",
+          "ask": "60000",
+          "bidDepth": "100000000",
+          "askDepth": "250000000",
+          "readAt": "1798670000",
+          "key": "relayer-a"
+        }
+      },
+      "expected": {
+        "adjusted": {
+          "bid": "10000",
+          "ask": "530000"
+        },
+        "bound": {
+          "bid": "10000",
+          "ask": "530000"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "adjusted.bid",
+          "figure": "0.01",
+          "scale": 6
+        },
+        {
+          "field": "adjusted.ask",
+          "figure": "0.53",
+          "scale": 6
+        },
+        {
+          "field": "bound.ask",
+          "figure": "0.53",
+          "scale": 6
+        },
+        {
+          "field": "bound.bid",
+          "figure": "0.01",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "at the set depth the bound is the more conservative of reference and update",
+      "source": "section 9.4",
+      "function": "depthAdjusted",
+      "input": {
+        "reference": {
+          "bid": "40000",
+          "ask": "60000"
+        },
+        "update": {
+          "bid": "50000",
+          "ask": "70000",
+          "bidDepth": "500000000",
+          "askDepth": "500000000",
+          "readAt": "1798670000",
+          "key": "relayer-a"
+        }
+      },
+      "expected": {
+        "adjusted": {
+          "bid": "50000",
+          "ask": "70000"
+        },
+        "bound": {
+          "bid": "40000",
+          "ask": "70000"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "bound.ask",
+          "figure": "0.07",
+          "scale": 6
+        },
+        {
+          "field": "bound.bid",
+          "figure": "0.04",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 60-second markout is held to the band around the fill's own update",
+      "source": "sections 9.4 and 11.6",
+      "function": "markout",
+      "input": {
+        "fill": {
+          "bid": "50000",
+          "ask": "60000",
+          "readAt": "1798670000"
+        },
+        "horizon": "60",
+        "update": {
+          "bid": "300000",
+          "ask": "310000",
+          "bidDepth": "500000000",
+          "askDepth": "500000000",
+          "readAt": "1798670060",
+          "key": "relayer-a"
+        }
+      },
+      "expected": {
+        "timeValid": true,
+        "held": {
+          "bid": "130000",
+          "ask": "140000"
+        },
+        "yesValueAtFill": "55000000000000000",
+        "yesValueLater": "135000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "held.bid",
+          "figure": "0.13",
+          "scale": 6
+        },
+        {
+          "field": "held.ask",
+          "figure": "0.14",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a markout takes a thin side at its signed price and an empty side at its value at the fill",
+      "source": "sections 9.4 and 11.6",
+      "function": "markout",
+      "input": {
+        "fill": {
+          "bid": "50000",
+          "ask": "60000",
+          "readAt": "1798670000"
+        },
+        "horizon": "10",
+        "update": {
+          "bid": "55000",
+          "ask": "1000000",
+          "bidDepth": "120000000",
+          "askDepth": "0",
+          "readAt": "1798670010",
+          "key": "relayer-a"
+        }
+      },
+      "expected": {
+        "timeValid": true,
+        "held": {
+          "bid": "55000",
+          "ask": "60000"
+        },
+        "yesValueAtFill": "55000000000000000",
+        "yesValueLater": "57500000000000000"
+      }
+    },
+    {
+      "name": "a markout read 2 seconds after the horizon is outside the tolerance",
+      "source": "section 11.6",
+      "function": "markout",
+      "input": {
+        "fill": {
+          "bid": "50000",
+          "ask": "60000",
+          "readAt": "1798670000"
+        },
+        "horizon": "1",
+        "update": {
+          "bid": "50000",
+          "ask": "60000",
+          "bidDepth": "500000000",
+          "askDepth": "500000000",
+          "readAt": "1798670003",
+          "key": "relayer-a"
+        }
+      },
+      "expected": {
+        "timeValid": false,
+        "held": {
+          "bid": "50000",
+          "ask": "60000"
+        },
+        "yesValueAtFill": "55000000000000000",
+        "yesValueLater": "55000000000000000"
+      }
+    },
+    {
+      "name": "a markout closer to the horizon replaces the recorded one",
+      "source": "section 11.6",
+      "function": "markoutReplaces",
+      "input": {
+        "fillTime": "1798670000",
+        "horizon": "10",
+        "recordedTime": "1798670011",
+        "candidateTime": "1798670010"
+      },
+      "expected": {
+        "replaces": true
+      }
+    },
+    {
+      "name": "an equally close markout doesn't replace the first",
+      "source": "section 11.6",
+      "function": "markoutReplaces",
+      "input": {
+        "fillTime": "1798670000",
+        "horizon": "10",
+        "recordedTime": "1798670010",
+        "candidateTime": "1798670010"
+      },
+      "expected": {
+        "replaces": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,740 @@
+{
+  "module": "loss-order",
+  "description": "Sections 12.3 and 12.4. ledger applies steps in order to an app ledger { backing, feeReserve, backingCovered, feeReserveCovered, lpCovered } in USDC base units: a loss is paid by backing, then the fee reserve, then LPs; a gain repays LPs, refills the fee reserve, repays backers, then splits the rest by the cut at 1e18 (backers' part rounded down and added to backing). Each step returns what was paid or how the gain was used, and the ledger after it. claimSale releases cost × sold ÷ shares (rounded down; all of it when every share is sold). haircut is the pro-rata cut at 1e18 (rounded up) and what each claim is paid after it (rounded down).",
+  "cases": [
+    {
+      "name": "path A: SolPerps' backing pays the 250",
+      "source": "section 21.1 path A",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "loss": "250000000"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "paid": {
+            "backing": "250000000",
+            "feeReserve": "0",
+            "lps": "0"
+          },
+          "ledger": {
+            "backing": "9750000000",
+            "feeReserve": "0",
+            "backingCovered": "250000000",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.ledger.backing",
+          "figure": "9750",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path B: a 200 gain at the exact Tier 1 cut",
+      "source": "section 21.1 path B",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "gain": "200000000",
+            "cut": "416666666666666666"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "0",
+            "backersRepaid": "0",
+            "backers": "83333333",
+            "lps": "116666667"
+          },
+          "ledger": {
+            "backing": "10083333333",
+            "feeReserve": "0",
+            "backingCovered": "0",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "path B at the 42% the example rounds to: backers 84, LPs 116",
+      "source": "section 21.1 path B",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "gain": "200000000",
+            "cut": "420000000000000000"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "0",
+            "backersRepaid": "0",
+            "backers": "84000000",
+            "lps": "116000000"
+          },
+          "ledger": {
+            "backing": "10084000000",
+            "feeReserve": "0",
+            "backingCovered": "0",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.use.backers",
+          "figure": "84",
+          "scale": 6
+        },
+        {
+          "field": "0.use.lps",
+          "figure": "116",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path C at 42%: backers 183.75, LPs 253.75",
+      "source": "section 21.1 path C",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "gain": "437500000",
+            "cut": "420000000000000000"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "0",
+            "backersRepaid": "0",
+            "backers": "183750000",
+            "lps": "253750000"
+          },
+          "ledger": {
+            "backing": "10183750000",
+            "feeReserve": "0",
+            "backingCovered": "0",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.use.backers",
+          "figure": "183.75",
+          "scale": 6
+        },
+        {
+          "field": "0.use.lps",
+          "figure": "253.75",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path E at 42%: 497.50 split 208.95 and 288.55",
+      "source": "section 21.1 path E",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "gain": "497500000",
+            "cut": "420000000000000000"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "0",
+            "backersRepaid": "0",
+            "backers": "208950000",
+            "lps": "288550000"
+          },
+          "ledger": {
+            "backing": "10208950000",
+            "feeReserve": "0",
+            "backingCovered": "0",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.use.backers",
+          "figure": "208.95",
+          "scale": 6
+        },
+        {
+          "field": "0.use.lps",
+          "figure": "288.55",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "two Tier 1 markets: A's 15,000 takes backing then 5,000 from LPs, B's 15,000 all from LPs",
+      "source": "section 12.4",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "loss": "15000000000"
+          },
+          {
+            "loss": "15000000000"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "paid": {
+            "backing": "10000000000",
+            "feeReserve": "0",
+            "lps": "5000000000"
+          },
+          "ledger": {
+            "backing": "0",
+            "feeReserve": "0",
+            "backingCovered": "10000000000",
+            "feeReserveCovered": "0",
+            "lpCovered": "5000000000"
+          }
+        },
+        {
+          "paid": {
+            "backing": "0",
+            "feeReserve": "0",
+            "lps": "15000000000"
+          },
+          "ledger": {
+            "backing": "0",
+            "feeReserve": "0",
+            "backingCovered": "10000000000",
+            "feeReserveCovered": "0",
+            "lpCovered": "20000000000"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.paid.backing",
+          "figure": "10000",
+          "scale": 6
+        },
+        {
+          "field": "0.paid.lps",
+          "figure": "5000",
+          "scale": 6
+        },
+        {
+          "field": "1.paid.lps",
+          "figure": "15000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "Tally path A: net -1,400 takes backing to 8,600",
+      "source": "section 21.2 path A",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "loss": "1400000000"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "paid": {
+            "backing": "1400000000",
+            "feeReserve": "0",
+            "lps": "0"
+          },
+          "ledger": {
+            "backing": "8600000000",
+            "feeReserve": "0",
+            "backingCovered": "1400000000",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.ledger.backing",
+          "figure": "8600",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "good month at 42%: 840 to backers, 1,160 to LPs",
+      "source": "section 21.3",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "gain": "2000000000",
+            "cut": "420000000000000000"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "0",
+            "backersRepaid": "0",
+            "backers": "840000000",
+            "lps": "1160000000"
+          },
+          "ledger": {
+            "backing": "10840000000",
+            "feeReserve": "0",
+            "backingCovered": "0",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.use.backers",
+          "figure": "840",
+          "scale": 6
+        },
+        {
+          "field": "0.use.lps",
+          "figure": "1160",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "bad month: backing pays 8,000, later gains repay backers first",
+      "source": "section 21.3",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "10000000000",
+          "feeReserve": "0",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "loss": "8000000000"
+          },
+          {
+            "gain": "3000000000",
+            "cut": "416666666666666666"
+          },
+          {
+            "gain": "6000000000",
+            "cut": "416666666666666666"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "paid": {
+            "backing": "8000000000",
+            "feeReserve": "0",
+            "lps": "0"
+          },
+          "ledger": {
+            "backing": "2000000000",
+            "feeReserve": "0",
+            "backingCovered": "8000000000",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        },
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "0",
+            "backersRepaid": "3000000000",
+            "backers": "0",
+            "lps": "0"
+          },
+          "ledger": {
+            "backing": "5000000000",
+            "feeReserve": "0",
+            "backingCovered": "5000000000",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        },
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "0",
+            "backersRepaid": "5000000000",
+            "backers": "416666666",
+            "lps": "583333334"
+          },
+          "ledger": {
+            "backing": "10416666666",
+            "feeReserve": "0",
+            "backingCovered": "0",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.ledger.backing",
+          "figure": "2000",
+          "scale": 6
+        },
+        {
+          "field": "1.use.backersRepaid",
+          "figure": "3000",
+          "scale": 6
+        },
+        {
+          "field": "2.use.backersRepaid",
+          "figure": "5000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a loss past backing uses the fee reserve, then LPs; gains repay LPs first",
+      "source": "sections 12.3 and 12.4",
+      "function": "ledger",
+      "input": {
+        "ledger": {
+          "backing": "1000000000",
+          "feeReserve": "200000000",
+          "backingCovered": "0",
+          "feeReserveCovered": "0",
+          "lpCovered": "0"
+        },
+        "steps": [
+          {
+            "loss": "1500000000"
+          },
+          {
+            "gain": "400000000",
+            "cut": "416666666666666666"
+          },
+          {
+            "gain": "1400000000",
+            "cut": "416666666666666666"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "paid": {
+            "backing": "1000000000",
+            "feeReserve": "200000000",
+            "lps": "300000000"
+          },
+          "ledger": {
+            "backing": "0",
+            "feeReserve": "0",
+            "backingCovered": "1000000000",
+            "feeReserveCovered": "200000000",
+            "lpCovered": "300000000"
+          }
+        },
+        {
+          "use": {
+            "lpRepaid": "300000000",
+            "feeReserveRefilled": "100000000",
+            "backersRepaid": "0",
+            "backers": "0",
+            "lps": "0"
+          },
+          "ledger": {
+            "backing": "0",
+            "feeReserve": "100000000",
+            "backingCovered": "1000000000",
+            "feeReserveCovered": "100000000",
+            "lpCovered": "0"
+          }
+        },
+        {
+          "use": {
+            "lpRepaid": "0",
+            "feeReserveRefilled": "100000000",
+            "backersRepaid": "1000000000",
+            "backers": "124999999",
+            "lps": "175000001"
+          },
+          "ledger": {
+            "backing": "1124999999",
+            "feeReserve": "200000000",
+            "backingCovered": "0",
+            "feeReserveCovered": "0",
+            "lpCovered": "0"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Alice sells 1,000 bought at 6 cents for 49 cents: 60 from her premium, 430 through the ledger",
+      "source": "section 12.4",
+      "function": "claimSale",
+      "input": {
+        "cost": "60000000",
+        "shares": "1000000000",
+        "sharesSold": "1000000000",
+        "proceeds": "490000000"
+      },
+      "expected": {
+        "premiumReleased": "60000000",
+        "costRemaining": "0",
+        "tradingLoss": "430000000",
+        "tradingGain": "0"
+      },
+      "specFigures": [
+        {
+          "field": "premiumReleased",
+          "figure": "60",
+          "scale": 6
+        },
+        {
+          "field": "tradingLoss",
+          "figure": "430",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a sale below cost leaves a trading gain",
+      "source": "section 12.4",
+      "function": "claimSale",
+      "input": {
+        "cost": "510000000",
+        "shares": "1000000000",
+        "sharesSold": "400000000",
+        "proceeds": "150000000"
+      },
+      "expected": {
+        "premiumReleased": "204000000",
+        "costRemaining": "306000000",
+        "tradingLoss": "0",
+        "tradingGain": "54000000"
+      },
+      "specFigures": [
+        {
+          "field": "premiumReleased",
+          "figure": "204",
+          "scale": 6
+        },
+        {
+          "field": "costRemaining",
+          "figure": "306",
+          "scale": 6
+        },
+        {
+          "field": "tradingGain",
+          "figure": "54",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a partial sale releases its cost pro rata, rounded down",
+      "source": "section 12.4",
+      "function": "claimSale",
+      "input": {
+        "cost": "100",
+        "shares": "3",
+        "sharesSold": "1",
+        "proceeds": "0"
+      },
+      "expected": {
+        "premiumReleased": "33",
+        "costRemaining": "67",
+        "tradingLoss": "0",
+        "tradingGain": "33"
+      }
+    },
+    {
+      "name": "winners cut pro rata when the book holds 7,357 of 10,000 owed",
+      "source": "sections 12.4 and 12.6",
+      "function": "haircut",
+      "input": {
+        "owed": "10000000000",
+        "available": "7357000000",
+        "claims": [
+          "1000000000",
+          "2000000000",
+          "7000000000"
+        ]
+      },
+      "expected": {
+        "haircut": "264300000000000000",
+        "paid": [
+          "735700000",
+          "1471400000",
+          "5149900000"
+        ],
+        "totalPaid": "7357000000"
+      }
+    },
+    {
+      "name": "no cut when the book can pay",
+      "source": "section 12.4",
+      "function": "haircut",
+      "input": {
+        "owed": "2000000000",
+        "available": "7357000000",
+        "claims": [
+          "1000000000",
+          "1000000000"
+        ]
+      },
+      "expected": {
+        "haircut": "0",
+        "paid": [
+          "1000000000",
+          "1000000000"
+        ],
+        "totalPaid": "2000000000"
+      }
+    },
+    {
+      "name": "backing used up makes the app reduce-only",
+      "source": "section 11.4",
+      "function": "reduceOnlyAfter",
+      "input": {
+        "backing": "0",
+        "wasReduceOnly": false,
+        "startingCapacity": false
+      },
+      "expected": {
+        "reduceOnly": true
+      }
+    },
+    {
+      "name": "back at exactly 1,000 it stays reduce-only",
+      "source": "section 11.4",
+      "function": "reduceOnlyAfter",
+      "input": {
+        "backing": "1000000000",
+        "wasReduceOnly": true,
+        "startingCapacity": false
+      },
+      "expected": {
+        "reduceOnly": true
+      }
+    },
+    {
+      "name": "above 1,000 it leaves reduce-only",
+      "source": "section 11.4",
+      "function": "reduceOnlyAfter",
+      "input": {
+        "backing": "1000000001",
+        "wasReduceOnly": true,
+        "startingCapacity": false
+      },
+      "expected": {
+        "reduceOnly": false
+      }
+    },
+    {
+      "name": "starting capacity apps are exempt",
+      "source": "section 11.2",
+      "function": "reduceOnlyAfter",
+      "input": {
+        "backing": "0",
+        "wasReduceOnly": false,
+        "startingCapacity": true
+      },
+      "expected": {
+        "reduceOnly": false
+      }
+    }
+  ]
+}

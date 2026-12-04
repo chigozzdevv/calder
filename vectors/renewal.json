@@ -1,0 +1,420 @@
+{
+  "module": "renewal",
+  "description": "Section 7.6 on SOL-USD (Pyth exponent −8). renew takes the position (side, size, entryPrice, collateral, maxMoveBps; quantity and reserve are derived as in reserve.json), the closing price, max leverage, borrow fees owed, Calder's and the app's fee bps, the flow fee multiplier at 1e18 and the keeper reward in USDC base units. New size = ceil(quantity × closing price ÷ 1e18), new collateral = ceil(new size × collateral ÷ size). The result is { ok, value } or { ok: false, reason }. autoRenewPrice: entry ± ceil(80% × |cap − entry|).",
+  "cases": [
+    {
+      "name": "path F: 25 SOL at 5x renewed at $140 with an illustrative reward of 1",
+      "source": "sections 7.6 and 21.1 path F",
+      "function": "renew",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "collateral": "500000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "14000000000",
+        "maxLeverage": "10",
+        "borrowOwed": "0",
+        "calderFeeBps": "6",
+        "appFeeBps": "5",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "1000000"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "pnl": "1000000000",
+          "size": "3500000000",
+          "entryPrice": "14000000000",
+          "quantity": "250000000000000000",
+          "collateral": "700000000",
+          "collateralTopUp": "200000000",
+          "collateralReleased": "0",
+          "reserve": "1750000000",
+          "capPrice": "21000000000",
+          "calderFee": "2100000",
+          "appFee": "1750000",
+          "borrowFees": "0",
+          "keeperReward": "1000000",
+          "payout": "795150000"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "value.pnl",
+          "figure": "1000",
+          "scale": 6
+        },
+        {
+          "field": "value.size",
+          "figure": "3500",
+          "scale": 6
+        },
+        {
+          "field": "value.collateral",
+          "figure": "700",
+          "scale": 6
+        },
+        {
+          "field": "value.collateralTopUp",
+          "figure": "200",
+          "scale": 6
+        },
+        {
+          "field": "value.reserve",
+          "figure": "1750",
+          "scale": 6
+        },
+        {
+          "field": "value.capPrice",
+          "figure": "210",
+          "scale": 8
+        },
+        {
+          "field": "value.calderFee",
+          "figure": "2.10",
+          "scale": 6
+        },
+        {
+          "field": "value.appFee",
+          "figure": "1.75",
+          "scale": 6
+        },
+        {
+          "field": "value.payout",
+          "figure": "795.15",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path F before fees: 800 paid out",
+      "source": "section 7.6",
+      "function": "renew",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "collateral": "500000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "14000000000",
+        "maxLeverage": "10",
+        "borrowOwed": "0",
+        "calderFeeBps": "0",
+        "appFeeBps": "0",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "0"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "pnl": "1000000000",
+          "size": "3500000000",
+          "entryPrice": "14000000000",
+          "quantity": "250000000000000000",
+          "collateral": "700000000",
+          "collateralTopUp": "200000000",
+          "collateralReleased": "0",
+          "reserve": "1750000000",
+          "capPrice": "21000000000",
+          "calderFee": "0",
+          "appFee": "0",
+          "borrowFees": "0",
+          "keeperReward": "0",
+          "payout": "800000000"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "value.payout",
+          "figure": "800",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path F with the proposed 0.25 auto-renewal reward",
+      "source": "sections 7.6 and 13",
+      "function": "renew",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "collateral": "500000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "14000000000",
+        "maxLeverage": "10",
+        "borrowOwed": "0",
+        "calderFeeBps": "6",
+        "appFeeBps": "5",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "250000"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "pnl": "1000000000",
+          "size": "3500000000",
+          "entryPrice": "14000000000",
+          "quantity": "250000000000000000",
+          "collateral": "700000000",
+          "collateralTopUp": "200000000",
+          "collateralReleased": "0",
+          "reserve": "1750000000",
+          "capPrice": "21000000000",
+          "calderFee": "2100000",
+          "appFee": "1750000",
+          "borrowFees": "0",
+          "keeperReward": "250000",
+          "payout": "795900000"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "value.payout",
+          "figure": "795.90",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "125 added at bind keeps 4x: collateral 875, top-up 250, 750 before fees",
+      "source": "section 7.6",
+      "function": "renew",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "collateral": "625000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "14000000000",
+        "maxLeverage": "10",
+        "borrowOwed": "0",
+        "calderFeeBps": "0",
+        "appFeeBps": "0",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "0"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "pnl": "1000000000",
+          "size": "3500000000",
+          "entryPrice": "14000000000",
+          "quantity": "250000000000000000",
+          "collateral": "875000000",
+          "collateralTopUp": "250000000",
+          "collateralReleased": "0",
+          "reserve": "1750000000",
+          "capPrice": "21000000000",
+          "calderFee": "0",
+          "appFee": "0",
+          "borrowFees": "0",
+          "keeperReward": "0",
+          "payout": "750000000"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "value.collateral",
+          "figure": "875",
+          "scale": 6
+        },
+        {
+          "field": "value.collateralTopUp",
+          "figure": "250",
+          "scale": 6
+        },
+        {
+          "field": "value.payout",
+          "figure": "750",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a short renewal releases collateral with the profit",
+      "source": "section 7.6",
+      "function": "renew",
+      "input": {
+        "side": "short",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "collateral": "500000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "6000000000",
+        "maxLeverage": "10",
+        "borrowOwed": "2500000",
+        "calderFeeBps": "6",
+        "appFeeBps": "5",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "250000"
+      },
+      "expected": {
+        "ok": true,
+        "value": {
+          "pnl": "1000000000",
+          "size": "1500000000",
+          "entryPrice": "6000000000",
+          "quantity": "250000000000000000",
+          "collateral": "300000000",
+          "collateralTopUp": "0",
+          "collateralReleased": "200000000",
+          "reserve": "750000000",
+          "capPrice": "3000000000",
+          "calderFee": "900000",
+          "appFee": "750000",
+          "borrowFees": "2500000",
+          "keeperReward": "250000",
+          "payout": "1195600000"
+        }
+      },
+      "specFigures": [
+        {
+          "field": "value.size",
+          "figure": "1500",
+          "scale": 6
+        },
+        {
+          "field": "value.collateral",
+          "figure": "300",
+          "scale": 6
+        },
+        {
+          "field": "value.collateralReleased",
+          "figure": "200",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a long at 1x can't renew: the top-up takes the whole profit",
+      "source": "section 7.6",
+      "function": "renew",
+      "input": {
+        "side": "long",
+        "size": "1000000000",
+        "entryPrice": "10000000000",
+        "collateral": "1000000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "14000000000",
+        "maxLeverage": "10",
+        "borrowOwed": "0",
+        "calderFeeBps": "6",
+        "appFeeBps": "5",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "0"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "NotProfitable"
+      }
+    },
+    {
+      "name": "a losing position can't renew",
+      "source": "section 7.6",
+      "function": "renew",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "collateral": "500000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "9500000000",
+        "maxLeverage": "10",
+        "borrowOwed": "0",
+        "calderFeeBps": "6",
+        "appFeeBps": "5",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "0"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "NotProfitable"
+      }
+    },
+    {
+      "name": "leverage above a lowered max leverage blocks renewal",
+      "source": "section 7.6",
+      "function": "renew",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "collateral": "500000000",
+        "maxMoveBps": "5000",
+        "closingPrice": "14000000000",
+        "maxLeverage": "4",
+        "borrowOwed": "0",
+        "calderFeeBps": "6",
+        "appFeeBps": "5",
+        "feeMultiplier": "1000000000000000000",
+        "keeperReward": "0"
+      },
+      "expected": {
+        "ok": false,
+        "reason": "LeverageTooHigh"
+      }
+    },
+    {
+      "name": "auto-renewal at $140 for entry $100 and cap $150",
+      "source": "section 21.1 path F",
+      "function": "autoRenewPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "10000000000",
+        "capPrice": "15000000000"
+      },
+      "expected": {
+        "trigger": "14000000000"
+      },
+      "specFigures": [
+        {
+          "field": "trigger",
+          "figure": "140",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "next auto-renewal at $196",
+      "source": "section 21.1 path F",
+      "function": "autoRenewPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "14000000000",
+        "capPrice": "21000000000"
+      },
+      "expected": {
+        "trigger": "19600000000"
+      },
+      "specFigures": [
+        {
+          "field": "trigger",
+          "figure": "196",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "a short's trigger is below entry",
+      "source": "section 7.6",
+      "function": "autoRenewPrice",
+      "input": {
+        "side": "short",
+        "entryPrice": "10000000000",
+        "capPrice": "5000000000"
+      },
+      "expected": {
+        "trigger": "6000000000"
+      },
+      "specFigures": [
+        {
+          "field": "trigger",
+          "figure": "60",
+          "scale": 8
+        }
+      ]
+    }
+  ]
+}

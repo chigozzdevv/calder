@@ -1,0 +1,857 @@
+{
+  "module": "capacity",
+  "description": "Sections 8.7, 11.1 to 11.3 and 11.6. Amounts in USDC base units, ratios and multipliers at 1e18, caps in basis points of the vault. capacity: LP allocation = floor(backing × ratio) and capacity = backing + LP allocation. backingUsedFor: ceil(capacity used ÷ (1 + ratio)) and the rest as LP allocation. splitClaimShare: the backing part is at most the available backing. Refusals are a refusal name or null. Markouts at 1e18, rounded up; fair values at 1e18; flowLine: the average of markout ÷ fee rate, clamped to [0, 1e18], and the capacity (1.5 to 0.5) and fee (0.75 to 1.5) multipliers.",
+  "cases": [
+    {
+      "name": "10,000 of backing on Tier 1: 20,000 LP allocation, 30,000 capacity",
+      "source": "sections 11.1 and 21.1",
+      "function": "capacity",
+      "input": {
+        "backing": "10000000000",
+        "ratio": "2000000000000000000"
+      },
+      "expected": {
+        "lpAllocation": "20000000000",
+        "capacity": "30000000000"
+      },
+      "specFigures": [
+        {
+          "field": "lpAllocation",
+          "figure": "20000",
+          "scale": 6
+        },
+        {
+          "field": "capacity",
+          "figure": "30000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "Tally's 10,000 on event markets: 5,000 and 15,000",
+      "source": "section 21.2",
+      "function": "capacity",
+      "input": {
+        "backing": "10000000000",
+        "ratio": "500000000000000000"
+      },
+      "expected": {
+        "lpAllocation": "5000000000",
+        "capacity": "15000000000"
+      },
+      "specFigures": [
+        {
+          "field": "lpAllocation",
+          "figure": "5000",
+          "scale": 6
+        },
+        {
+          "field": "capacity",
+          "figure": "15000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "backing 9,750 after path A: LP allocation 19,500",
+      "source": "section 21.1 path A",
+      "function": "capacity",
+      "input": {
+        "backing": "9750000000",
+        "ratio": "2000000000000000000"
+      },
+      "expected": {
+        "lpAllocation": "19500000000",
+        "capacity": "29250000000"
+      },
+      "specFigures": [
+        {
+          "field": "lpAllocation",
+          "figure": "19500",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "backing 9,000 after renewal: capacity 27,000",
+      "source": "section 21.1 path F",
+      "function": "capacity",
+      "input": {
+        "backing": "9000000000",
+        "ratio": "2000000000000000000"
+      },
+      "expected": {
+        "lpAllocation": "18000000000",
+        "capacity": "27000000000"
+      },
+      "specFigures": [
+        {
+          "field": "capacity",
+          "figure": "27000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "backing 2,000 after the bad month: 4,000 and 6,000",
+      "source": "section 21.3",
+      "function": "capacity",
+      "input": {
+        "backing": "2000000000",
+        "ratio": "2000000000000000000"
+      },
+      "expected": {
+        "lpAllocation": "4000000000",
+        "capacity": "6000000000"
+      },
+      "specFigures": [
+        {
+          "field": "lpAllocation",
+          "figure": "4000",
+          "scale": 6
+        },
+        {
+          "field": "capacity",
+          "figure": "6000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "event ratio at the 0.5x flow multiplier is 0.25",
+      "source": "section 12.2",
+      "function": "effectiveRatio",
+      "input": {
+        "ratio": "500000000000000000",
+        "flowMultiplier": "500000000000000000"
+      },
+      "expected": {
+        "ratio": "250000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "ratio",
+          "figure": "0.25",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "Tier 1 ratio at the 1.5x flow multiplier is 3",
+      "source": "section 11.6",
+      "function": "effectiveRatio",
+      "input": {
+        "ratio": "2000000000000000000",
+        "flowMultiplier": "1500000000000000000"
+      },
+      "expected": {
+        "ratio": "3000000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "ratio",
+          "figure": "3",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "a Tier 1 reserve takes one third backing",
+      "source": "section 11.1",
+      "function": "backingUsedFor",
+      "input": {
+        "capacityUsed": "1250000000",
+        "ratio": "2000000000000000000"
+      },
+      "expected": {
+        "backingUsed": "416666667",
+        "lpAllocationUsed": "833333333"
+      }
+    },
+    {
+      "name": "a Tally market's share of 675.7: 450.5 backing, 225.2 LP allocation",
+      "source": "sections 11.1 and 21.2",
+      "function": "backingUsedFor",
+      "input": {
+        "capacityUsed": "675747771",
+        "ratio": "500000000000000000"
+      },
+      "expected": {
+        "backingUsed": "450498514",
+        "lpAllocationUsed": "225249257"
+      },
+      "specFigures": [
+        {
+          "field": "backingUsed",
+          "figure": "450.5",
+          "scale": 6
+        },
+        {
+          "field": "lpAllocationUsed",
+          "figure": "225.2",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "the ten-market book's 6,757: about 4,505 backing and 2,252 LP allocation",
+      "source": "sections 11.1 and 21.2",
+      "function": "backingUsedFor",
+      "input": {
+        "capacityUsed": "6757477705",
+        "ratio": "500000000000000000"
+      },
+      "expected": {
+        "backingUsed": "4504985137",
+        "lpAllocationUsed": "2252492568"
+      },
+      "specFigures": [
+        {
+          "field": "backingUsed",
+          "figure": "4505",
+          "scale": 6
+        },
+        {
+          "field": "lpAllocationUsed",
+          "figure": "2252",
+          "scale": 6,
+          "tolerance": "1"
+        }
+      ]
+    },
+    {
+      "name": "one tag fully locked at 9,400: about 6,267 backing and 3,133 LP allocation",
+      "source": "section 21.2",
+      "function": "backingUsedFor",
+      "input": {
+        "capacityUsed": "9400000000",
+        "ratio": "500000000000000000"
+      },
+      "expected": {
+        "backingUsed": "6266666667",
+        "lpAllocationUsed": "3133333333"
+      },
+      "specFigures": [
+        {
+          "field": "backingUsed",
+          "figure": "6267",
+          "scale": 6
+        },
+        {
+          "field": "lpAllocationUsed",
+          "figure": "3133",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "full lock of one 5% share: about 31.3 cents of LP allocation",
+      "source": "section 9.6",
+      "function": "backingUsedFor",
+      "input": {
+        "capacityUsed": "940000",
+        "ratio": "500000000000000000"
+      },
+      "expected": {
+        "backingUsed": "626667",
+        "lpAllocationUsed": "313333"
+      },
+      "specFigures": [
+        {
+          "field": "lpAllocationUsed",
+          "figure": "0.313",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 100K-share order: about 31,300 LP allocation and 62,700 backing",
+      "source": "sections 1.2 and 9.6",
+      "function": "backingUsedFor",
+      "input": {
+        "capacityUsed": "94000000000",
+        "ratio": "500000000000000000"
+      },
+      "expected": {
+        "backingUsed": "62666666667",
+        "lpAllocationUsed": "31333333333"
+      },
+      "specFigures": [
+        {
+          "field": "lpAllocationUsed",
+          "figure": "31300",
+          "scale": 6,
+          "tolerance": "50"
+        },
+        {
+          "field": "backingUsed",
+          "figure": "62700",
+          "scale": 6,
+          "tolerance": "50"
+        }
+      ]
+    },
+    {
+      "name": "a claim share's backing part is limited to the available backing",
+      "source": "section 8.7",
+      "function": "splitClaimShare",
+      "input": {
+        "share": "900000000",
+        "ratio": "500000000000000000",
+        "availableBacking": "500000000"
+      },
+      "expected": {
+        "backingUsed": "500000000",
+        "lpAllocation": "400000000"
+      }
+    },
+    {
+      "name": "a claim share with room for its full backing part",
+      "source": "section 8.7",
+      "function": "splitClaimShare",
+      "input": {
+        "share": "900000000",
+        "ratio": "500000000000000000",
+        "availableBacking": "5000000000"
+      },
+      "expected": {
+        "backingUsed": "600000000",
+        "lpAllocation": "300000000"
+      }
+    },
+    {
+      "name": "starting capacity: the share is all LP allocation",
+      "source": "sections 8.7 and 11.2",
+      "function": "splitClaimShare",
+      "input": {
+        "share": "900000000",
+        "ratio": "2000000000000000000",
+        "availableBacking": "0"
+      },
+      "expected": {
+        "backingUsed": "0",
+        "lpAllocation": "900000000"
+      }
+    },
+    {
+      "name": "Tally's ten shares fit its 10,000 of backing",
+      "source": "section 21.2",
+      "function": "backingRefusal",
+      "input": {
+        "backing": "10000000000",
+        "uses": [
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "backing used above backing is refused",
+      "source": "section 11.1",
+      "function": "backingRefusal",
+      "input": {
+        "backing": "10000000000",
+        "uses": [
+          {
+            "capacity": "30000000003",
+            "ratio": "2000000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "SolPerps' 20,000 LP allocation reaches the 2% per-market cap exactly",
+      "source": "section 21.1",
+      "function": "lpCapRefusal",
+      "input": {
+        "vaultValue": "1000000000000",
+        "lpAdded": "1000000000",
+        "market": {
+          "lpAllocation": "19000000000",
+          "capBps": "200"
+        },
+        "app": {
+          "lpAllocation": "19000000000"
+        }
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "one base unit past the per-market cap",
+      "source": "section 11.3",
+      "function": "lpCapRefusal",
+      "input": {
+        "vaultValue": "1000000000000",
+        "lpAdded": "1000000001",
+        "market": {
+          "lpAllocation": "19000000000",
+          "capBps": "200"
+        },
+        "app": {
+          "lpAllocation": "19000000000"
+        }
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "per-app cap of 10% of the vault",
+      "source": "section 11.3",
+      "function": "lpCapRefusal",
+      "input": {
+        "vaultValue": "1000000000000",
+        "lpAdded": "1000000000",
+        "market": {
+          "lpAllocation": "0",
+          "capBps": "200"
+        },
+        "app": {
+          "lpAllocation": "99500000000"
+        }
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "per-feed binary cap at the tier's per-market cap",
+      "source": "section 11.3",
+      "function": "lpCapRefusal",
+      "input": {
+        "vaultValue": "1000000000000",
+        "lpAdded": "1000000000",
+        "market": {
+          "lpAllocation": "0",
+          "capBps": "200"
+        },
+        "app": {
+          "lpAllocation": "0"
+        },
+        "feedBinaries": {
+          "lpAllocation": "19500000000",
+          "capBps": "200"
+        }
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "per-tag cap of 1% on each of a market's tags",
+      "source": "sections 9.6 and 11.3",
+      "function": "lpCapRefusal",
+      "input": {
+        "vaultValue": "1000000000000",
+        "lpAdded": "500000000",
+        "market": {
+          "lpAllocation": "0",
+          "capBps": "25"
+        },
+        "app": {
+          "lpAllocation": "0"
+        },
+        "tags": [
+          "2000000000",
+          "9600000000"
+        ]
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "Tally's market at 225.2 of LP allocation fits the 2,500 event cap",
+      "source": "section 21.2",
+      "function": "lpCapRefusal",
+      "input": {
+        "vaultValue": "1000000000000",
+        "lpAdded": "225249257",
+        "market": {
+          "lpAllocation": "0",
+          "capBps": "25"
+        },
+        "app": {
+          "lpAllocation": "2027000000"
+        },
+        "tags": [
+          "0"
+        ]
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "vault reserves at 50% of the vault",
+      "source": "section 11.3",
+      "function": "vaultReservesRefusal",
+      "input": {
+        "vaultReserves": "500000000000",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "vault reserves past 50%",
+      "source": "section 11.3",
+      "function": "vaultReservesRefusal",
+      "input": {
+        "vaultReserves": "500000000001",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "starting capacity on a Tier 1 perp",
+      "source": "section 11.2",
+      "function": "startingCapacityRefusal",
+      "input": {
+        "marketType": "perp",
+        "tier": 1,
+        "added": "1250000000",
+        "appUsed": "750000000",
+        "allAppsUsed": "3000000000",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "starting capacity past 2,000 per app",
+      "source": "section 11.2",
+      "function": "startingCapacityRefusal",
+      "input": {
+        "marketType": "perp",
+        "tier": 1,
+        "added": "1250000000",
+        "appUsed": "750000001",
+        "allAppsUsed": "0",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "starting capacity past 0.5% of the vault across apps",
+      "source": "section 11.2",
+      "function": "startingCapacityRefusal",
+      "input": {
+        "marketType": "binary",
+        "tier": 1,
+        "added": "100000000",
+        "appUsed": "0",
+        "allAppsUsed": "4950000000",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "starting capacity doesn't cover event markets",
+      "source": "section 11.2",
+      "function": "startingCapacityRefusal",
+      "input": {
+        "marketType": "event",
+        "tier": null,
+        "added": "1000000",
+        "appUsed": "0",
+        "allAppsUsed": "0",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "starting capacity doesn't cover Tier 2",
+      "source": "section 11.2",
+      "function": "startingCapacityRefusal",
+      "input": {
+        "marketType": "perp",
+        "tier": 2,
+        "added": "1000000",
+        "appUsed": "0",
+        "allAppsUsed": "0",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "Tally's per-market check after the tenth bind",
+      "source": "section 21.2",
+      "function": "perMarketRefusal",
+      "input": {
+        "yesPayout": "1000000000",
+        "noPayout": "0",
+        "premiums": "60000000",
+        "availableBacking": "5945513500",
+        "lpCap": "2500000000"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "a market's worst case beyond its app's backing and cap",
+      "source": "section 8.7",
+      "function": "perMarketRefusal",
+      "input": {
+        "yesPayout": "1000000000",
+        "noPayout": "4000000000",
+        "premiums": "100000000",
+        "availableBacking": "1000000000",
+        "lpCap": "2500000000"
+      },
+      "expected": {
+        "refusal": "TailRiskLimit"
+      }
+    },
+    {
+      "name": "the flow score needs 30 days and 1,000 fills",
+      "source": "section 11.6",
+      "function": "flowScoreActive",
+      "input": {
+        "historyDays": "30",
+        "fills": "1000"
+      },
+      "expected": {
+        "active": true
+      }
+    },
+    {
+      "name": "999 fills are not enough",
+      "source": "section 11.6",
+      "function": "flowScoreActive",
+      "input": {
+        "historyDays": "45",
+        "fills": "999"
+      },
+      "expected": {
+        "active": false
+      }
+    },
+    {
+      "name": "a perp buy followed by a 0.5% rise",
+      "source": "section 11.6",
+      "function": "perpMarkout",
+      "input": {
+        "side": "buy",
+        "fillPrice": "10000000000",
+        "laterPrice": "10050000000",
+        "size": "2500000000"
+      },
+      "expected": {
+        "markout": "5000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "markout",
+          "figure": "0.5",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "a perp sale followed by a rise is against the trader",
+      "source": "section 11.6",
+      "function": "perpMarkout",
+      "input": {
+        "side": "sell",
+        "fillPrice": "10000000000",
+        "laterPrice": "10050000000",
+        "size": "2500000000"
+      },
+      "expected": {
+        "markout": "-5000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "markout",
+          "figure": "-0.5",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "on a 6 cent claim, 0.03 cents per share reaches the 0.5% event fee",
+      "source": "section 11.6",
+      "function": "claimMarkout",
+      "input": {
+        "side": "buy",
+        "fillValue": "60000000000000000",
+        "laterValue": "60300000000000000",
+        "shares": "1000000000",
+        "cost": "60000000"
+      },
+      "expected": {
+        "markout": "5000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "markout",
+          "figure": "0.5",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "event fair value is the midpoint, and 1 minus it for no",
+      "source": "section 11.6",
+      "function": "eventFairValue",
+      "input": {
+        "outcome": "no",
+        "bid": "40000",
+        "ask": "50000"
+      },
+      "expected": {
+        "value": "955000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "value",
+          "figure": "0.955",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "an average markout at or below 0: 1.5x capacity and -25% fee",
+      "source": "section 11.6",
+      "function": "flowLine",
+      "input": {
+        "fills": [
+          {
+            "markout": "-1000000000000000",
+            "feeBps": "6"
+          },
+          {
+            "markout": "200000000000000",
+            "feeBps": "6"
+          }
+        ]
+      },
+      "expected": {
+        "position": "0",
+        "capacityMultiplier": "1500000000000000000",
+        "feeMultiplier": "750000000000000000"
+      }
+    },
+    {
+      "name": "an average markout at the fee rate: 0.5x capacity and +50% fee",
+      "source": "section 11.6",
+      "function": "flowLine",
+      "input": {
+        "fills": [
+          {
+            "markout": "600000000000000",
+            "feeBps": "6"
+          },
+          {
+            "markout": "600000000000000",
+            "feeBps": "6"
+          }
+        ]
+      },
+      "expected": {
+        "position": "1000000000000000000",
+        "capacityMultiplier": "500000000000000000",
+        "feeMultiplier": "1500000000000000000"
+      }
+    },
+    {
+      "name": "fills from several market types divide by their own fee rate",
+      "source": "section 11.6",
+      "function": "flowLine",
+      "input": {
+        "fills": [
+          {
+            "markout": "300000000000000",
+            "feeBps": "6"
+          },
+          {
+            "markout": "2500000000000000",
+            "feeBps": "50"
+          }
+        ]
+      },
+      "expected": {
+        "position": "500000000000000000",
+        "capacityMultiplier": "1000000000000000000",
+        "feeMultiplier": "1125000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "position",
+          "figure": "0.5",
+          "scale": 18
+        },
+        {
+          "field": "capacityMultiplier",
+          "figure": "1",
+          "scale": 18
+        },
+        {
+          "field": "feeMultiplier",
+          "figure": "1.125",
+          "scale": 18
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,386 @@
+{
+  "module": "netting",
+  "description": "Section 11.5 on SOL-USD (Pyth exponent −8). Positions are { side, size, entryPrice, maxMoveBps }, added with quantity = floor(size × 1e18 ÷ entry) and reserve = ceil(size × max move). netWorstCase returns the feed state (quantities at 1e18, entries as mantissas, reserves in USDC base units) and the largest of longs plus shorts owed at a, a + R_L ÷ Q_L, b − R_S ÷ Q_S and b. owedAt gives min(R_L, Q_L × (P − a)⁺) and min(R_S, Q_S × (b − P)⁺), rounded up, at the given prices.",
+  "cases": [
+    {
+      "name": "short at $200 and long at $105: net worst case 737.50",
+      "source": "section 11.5",
+      "function": "netWorstCase",
+      "input": {
+        "positions": [
+          {
+            "side": "short",
+            "size": "1000000000",
+            "entryPrice": "20000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "long",
+            "size": "1050000000",
+            "entryPrice": "10500000000",
+            "maxMoveBps": "5000"
+          }
+        ]
+      },
+      "expected": {
+        "longQuantity": "100000000000000000",
+        "shortQuantity": "50000000000000000",
+        "lowestLongEntry": "10500000000",
+        "highestShortEntry": "20000000000",
+        "longReserves": "525000000",
+        "shortReserves": "500000000",
+        "netWorstCase": "737500000"
+      },
+      "specFigures": [
+        {
+          "field": "netWorstCase",
+          "figure": "737.50",
+          "scale": 6
+        },
+        {
+          "field": "longReserves",
+          "figure": "525",
+          "scale": 6
+        },
+        {
+          "field": "shortReserves",
+          "figure": "500",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "the four prices of the 737.50 example",
+      "source": "section 11.5",
+      "function": "owedAt",
+      "input": {
+        "positions": [
+          {
+            "side": "short",
+            "size": "1000000000",
+            "entryPrice": "20000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "long",
+            "size": "1050000000",
+            "entryPrice": "10500000000",
+            "maxMoveBps": "5000"
+          }
+        ],
+        "prices": [
+          "10500000000",
+          "15750000000",
+          "10000000000",
+          "20000000000"
+        ]
+      },
+      "expected": [
+        {
+          "price": "10500000000",
+          "longs": "0",
+          "shorts": "475000000",
+          "total": "475000000"
+        },
+        {
+          "price": "15750000000",
+          "longs": "525000000",
+          "shorts": "212500000",
+          "total": "737500000"
+        },
+        {
+          "price": "10000000000",
+          "longs": "0",
+          "shorts": "500000000",
+          "total": "500000000"
+        },
+        {
+          "price": "20000000000",
+          "longs": "525000000",
+          "shorts": "0",
+          "total": "525000000"
+        }
+      ],
+      "specFigures": [
+        {
+          "field": "0.total",
+          "figure": "475",
+          "scale": 6
+        },
+        {
+          "field": "1.longs",
+          "figure": "525",
+          "scale": 6
+        },
+        {
+          "field": "1.shorts",
+          "figure": "212.50",
+          "scale": 6
+        },
+        {
+          "field": "1.total",
+          "figure": "737.50",
+          "scale": 6
+        },
+        {
+          "field": "2.total",
+          "figure": "500",
+          "scale": 6
+        },
+        {
+          "field": "3.total",
+          "figure": "525",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path E: long and short of 25 SOL at $100 net to 1,250",
+      "source": "section 21.1 path E",
+      "function": "netWorstCase",
+      "input": {
+        "positions": [
+          {
+            "side": "long",
+            "size": "2500000000",
+            "entryPrice": "10000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "short",
+            "size": "2500000000",
+            "entryPrice": "10000000000",
+            "maxMoveBps": "5000"
+          }
+        ]
+      },
+      "expected": {
+        "longQuantity": "250000000000000000",
+        "shortQuantity": "250000000000000000",
+        "lowestLongEntry": "10000000000",
+        "highestShortEntry": "10000000000",
+        "longReserves": "1250000000",
+        "shortReserves": "1250000000",
+        "netWorstCase": "1250000000"
+      },
+      "specFigures": [
+        {
+          "field": "netWorstCase",
+          "figure": "1250",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path E at the four prices: 0, 1,250, 1,250, 0",
+      "source": "section 21.1 path E",
+      "function": "owedAt",
+      "input": {
+        "positions": [
+          {
+            "side": "long",
+            "size": "2500000000",
+            "entryPrice": "10000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "short",
+            "size": "2500000000",
+            "entryPrice": "10000000000",
+            "maxMoveBps": "5000"
+          }
+        ],
+        "prices": [
+          "10000000000",
+          "15000000000",
+          "5000000000",
+          "10000000000"
+        ]
+      },
+      "expected": [
+        {
+          "price": "10000000000",
+          "longs": "0",
+          "shorts": "0",
+          "total": "0"
+        },
+        {
+          "price": "15000000000",
+          "longs": "1250000000",
+          "shorts": "0",
+          "total": "1250000000"
+        },
+        {
+          "price": "5000000000",
+          "longs": "0",
+          "shorts": "1250000000",
+          "total": "1250000000"
+        },
+        {
+          "price": "10000000000",
+          "longs": "0",
+          "shorts": "0",
+          "total": "0"
+        }
+      ]
+    },
+    {
+      "name": "one side only: that side's reserves",
+      "source": "section 11.5",
+      "function": "netWorstCase",
+      "input": {
+        "positions": [
+          {
+            "side": "long",
+            "size": "2500000000",
+            "entryPrice": "10000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "long",
+            "size": "1000000000",
+            "entryPrice": "12000000000",
+            "maxMoveBps": "3000"
+          }
+        ]
+      },
+      "expected": {
+        "longQuantity": "333333333333333333",
+        "shortQuantity": "0",
+        "lowestLongEntry": "10000000000",
+        "highestShortEntry": "0",
+        "longReserves": "1550000000",
+        "shortReserves": "0",
+        "netWorstCase": "1550000000"
+      }
+    },
+    {
+      "name": "every long above every short: the larger side's reserves",
+      "source": "section 11.5",
+      "function": "netWorstCase",
+      "input": {
+        "positions": [
+          {
+            "side": "long",
+            "size": "1000000000",
+            "entryPrice": "15000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "short",
+            "size": "3000000000",
+            "entryPrice": "14000000000",
+            "maxMoveBps": "2000"
+          }
+        ]
+      },
+      "expected": {
+        "longQuantity": "66666666666666666",
+        "shortQuantity": "214285714285714285",
+        "lowestLongEntry": "15000000000",
+        "highestShortEntry": "14000000000",
+        "longReserves": "500000000",
+        "shortReserves": "600000000",
+        "netWorstCase": "600000000"
+      }
+    },
+    {
+      "name": "the lowest long entry only moves down while longs are open",
+      "source": "section 11.5",
+      "function": "removeFromFeed",
+      "input": {
+        "positions": [
+          {
+            "side": "long",
+            "size": "1000000000",
+            "entryPrice": "9000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "long",
+            "size": "1000000000",
+            "entryPrice": "11000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "short",
+            "size": "1000000000",
+            "entryPrice": "13000000000",
+            "maxMoveBps": "5000"
+          }
+        ],
+        "remove": [
+          {
+            "side": "long",
+            "size": "1000000000",
+            "entryPrice": "9000000000",
+            "maxMoveBps": "5000"
+          }
+        ]
+      },
+      "expected": {
+        "longQuantity": "90909090909090909",
+        "shortQuantity": "76923076923076923",
+        "lowestLongEntry": "9000000000",
+        "highestShortEntry": "13000000000",
+        "longReserves": "500000000",
+        "shortReserves": "500000000",
+        "netWorstCase": "500000000"
+      }
+    },
+    {
+      "name": "an empty side resets its entry",
+      "source": "section 11.5",
+      "function": "removeFromFeed",
+      "input": {
+        "positions": [
+          {
+            "side": "long",
+            "size": "1000000000",
+            "entryPrice": "9000000000",
+            "maxMoveBps": "5000"
+          },
+          {
+            "side": "short",
+            "size": "1000000000",
+            "entryPrice": "13000000000",
+            "maxMoveBps": "5000"
+          }
+        ],
+        "remove": [
+          {
+            "side": "long",
+            "size": "1000000000",
+            "entryPrice": "9000000000",
+            "maxMoveBps": "5000"
+          }
+        ]
+      },
+      "expected": {
+        "longQuantity": "0",
+        "shortQuantity": "76923076923076923",
+        "lowestLongEntry": "0",
+        "highestShortEntry": "13000000000",
+        "longReserves": "0",
+        "shortReserves": "500000000",
+        "netWorstCase": "500000000"
+      }
+    },
+    {
+      "name": "vault reserves add feeds and the shared reserve at no less than the lock",
+      "source": "section 11.5",
+      "function": "vaultReserves",
+      "input": {
+        "netWorstCases": [
+          "737500000",
+          "1250000000"
+        ],
+        "sharedReserve": "6000000000",
+        "lock": "6757477705"
+      },
+      "expected": {
+        "vaultReserves": "8744977705"
+      }
+    }
+  ]
+}

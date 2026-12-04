@@ -1,0 +1,264 @@
+{
+  "module": "borrow",
+  "description": "Section 7.5. utilization: vault reserves ÷ vault value at 1e18, rounded up, at most 1e18, and 1e18 for an empty vault with reserves. borrowRatePerHour: 0.002% + 0.018% × utilization ÷ 50% at 1e18 per hour, rounded up, with bpsPerHour the same rate in basis points as a decimal string. rollIndex: index + ceil(rate × elapsed seconds ÷ 3,600). borrowFeesOwed: ceil(reserve × (index − stored index) ÷ 1e18) in USDC base units. marketBorrowFeesOwed: ceil((index × Σ reserve − Σ reserve × stored index) ÷ 1e18).",
+  "cases": [
+    {
+      "name": "0% utilization",
+      "source": "section 7.5",
+      "function": "utilization",
+      "input": {
+        "vaultReserves": "0",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "utilization": "0"
+      }
+    },
+    {
+      "name": "50% utilization",
+      "source": "section 7.5",
+      "function": "utilization",
+      "input": {
+        "vaultReserves": "500000000000",
+        "vaultValue": "1000000000000"
+      },
+      "expected": {
+        "utilization": "500000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "utilization",
+          "figure": "50",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "utilization rounds up",
+      "source": "section 7.5, rounding",
+      "function": "utilization",
+      "input": {
+        "vaultReserves": "1",
+        "vaultValue": "3000000"
+      },
+      "expected": {
+        "utilization": "333333333334"
+      }
+    },
+    {
+      "name": "utilization is at most 100%",
+      "source": "decision: utilization cap",
+      "function": "utilization",
+      "input": {
+        "vaultReserves": "1200000000",
+        "vaultValue": "1000000000"
+      },
+      "expected": {
+        "utilization": "1000000000000000000"
+      }
+    },
+    {
+      "name": "an empty vault with reserves counts as fully used",
+      "source": "decision: utilization cap",
+      "function": "utilization",
+      "input": {
+        "vaultReserves": "1000000",
+        "vaultValue": "0"
+      },
+      "expected": {
+        "utilization": "1000000000000000000"
+      }
+    },
+    {
+      "name": "0.002% per hour at 0% utilization",
+      "source": "sections 7.5 and 18.1",
+      "function": "borrowRatePerHour",
+      "input": {
+        "utilization": "0"
+      },
+      "expected": {
+        "ratePerHour": "20000000000000",
+        "bpsPerHour": "0.2"
+      },
+      "specFigures": [
+        {
+          "field": "ratePerHour",
+          "figure": "0.002",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "0.02% per hour at the 50% cap",
+      "source": "section 7.5",
+      "function": "borrowRatePerHour",
+      "input": {
+        "utilization": "500000000000000000"
+      },
+      "expected": {
+        "ratePerHour": "200000000000000",
+        "bpsPerHour": "2"
+      },
+      "specFigures": [
+        {
+          "field": "ratePerHour",
+          "figure": "0.02",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "0.011% per hour at 25%",
+      "source": "section 7.5",
+      "function": "borrowRatePerHour",
+      "input": {
+        "utilization": "250000000000000000"
+      },
+      "expected": {
+        "ratePerHour": "110000000000000",
+        "bpsPerHour": "1.1"
+      },
+      "specFigures": [
+        {
+          "field": "ratePerHour",
+          "figure": "0.011",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "a 1,000 reserve costs 0.02 per hour at 0% utilization",
+      "source": "section 7.5",
+      "function": "borrowFeesOwed",
+      "input": {
+        "reserve": "1000000000",
+        "index": "20000000000000",
+        "storedIndex": "0"
+      },
+      "expected": {
+        "owed": "20000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "0.02",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 1,000 reserve costs 0.20 per hour at 50% utilization",
+      "source": "section 7.5",
+      "function": "borrowFeesOwed",
+      "input": {
+        "reserve": "1000000000",
+        "index": "200000000000000",
+        "storedIndex": "0"
+      },
+      "expected": {
+        "owed": "200000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "0.20",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "1,250 reserve from index 0.40% to 0.60% owes 2.50",
+      "source": "sections 7.5 and 21.1 path E",
+      "function": "borrowFeesOwed",
+      "input": {
+        "reserve": "1250000000",
+        "index": "6000000000000000",
+        "storedIndex": "4000000000000000"
+      },
+      "expected": {
+        "owed": "2500000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "2.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "fees owed round up",
+      "source": "section 7.5, rounding",
+      "function": "borrowFeesOwed",
+      "input": {
+        "reserve": "1000000",
+        "index": "1",
+        "storedIndex": "0"
+      },
+      "expected": {
+        "owed": "1"
+      }
+    },
+    {
+      "name": "100 hours at 0.002% per hour moves the index from 0.40% to 0.60%",
+      "source": "section 21.1 path E",
+      "function": "rollIndex",
+      "input": {
+        "index": "4000000000000000",
+        "ratePerHour": "20000000000000",
+        "elapsedSeconds": "360000"
+      },
+      "expected": {
+        "index": "6000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "index",
+          "figure": "0.60",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "rolling over part of an hour rounds up",
+      "source": "section 7.5, rounding",
+      "function": "rollIndex",
+      "input": {
+        "index": "0",
+        "ratePerHour": "20000000000000",
+        "elapsedSeconds": "7"
+      },
+      "expected": {
+        "index": "38888888889"
+      }
+    },
+    {
+      "name": "a market's fees owed from its reserve sums",
+      "source": "section 24.3",
+      "function": "marketBorrowFeesOwed",
+      "input": {
+        "index": "6000000000000000",
+        "positions": [
+          {
+            "reserve": "1250000000",
+            "storedIndex": "4000000000000000"
+          },
+          {
+            "reserve": "1750000000",
+            "storedIndex": "5000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "owed": "4250000"
+      },
+      "specFigures": [
+        {
+          "field": "owed",
+          "figure": "4.25",
+          "scale": 6
+        }
+      ]
+    }
+  ]
+}

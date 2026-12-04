@@ -1,0 +1,4015 @@
+{
+  "module": "tail-risk",
+  "description": "Sections 8.5 to 8.8. A book is { events, binaries, premiumsHeld }: event markets { id, group, yesShares, noShares, bid, ask } with group { kind: tag, id } or { kind: assetClass, assetClass } and the bound bid and ask at 1e6; binaries { id, assetClass, feed, expiresAt, strike, direction, yesShares, noShares, aboveOdds } with P(above strike) at 1e18. Shares, means, deviations, bounds, locks and shares of the lock are USDC base units, variance in base units squared. bookRisk adds boundPerShare and lockPerShare (÷ total payout at 1e18) and claimsPerReserveDollar (total payout ÷ lock at 1e18, null when the lock is 0). lockTable builds `markets` independent event markets (tag t0, t1, ...) of `shares` yes shares each at the given bid and ask, with premiums at `price` per share, and returns the same aggregates. shortfallChance is var ÷ (var + (premiums + shared reserve − μ)²) at 1e18, rounded up, 0 when holdings cover the total payout and 1e18 when they don't exceed μ. mergeTagGroups maps each market to its tag group's smallest tag.",
+  "cases": [
+    {
+      "name": "1 independent market at 5%: bound 2.2185, lock 94 cents, 1.06 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "1",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "50000",
+        "variance": "47500023025",
+        "deviation": "217945",
+        "bound": "2218526",
+        "totalPayout": "1000000",
+        "premiumsHeld": "60000",
+        "lock": "940000",
+        "fullyLocked": true,
+        "boundPerShare": "2218526000000000000",
+        "lockPerShare": "940000000000000000",
+        "claimsPerReserveDollar": "1063829787234042553"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "2.2185",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "94",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.06",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "3 independent markets at 5%: bound 1.3020, lock 94 cents, 1.06 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "3",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "150000",
+        "variance": "142500069075",
+        "deviation": "377492",
+        "bound": "3905998",
+        "totalPayout": "3000000",
+        "premiumsHeld": "180000",
+        "lock": "2820000",
+        "fullyLocked": true,
+        "boundPerShare": "1301999333333333333",
+        "lockPerShare": "940000000000000000",
+        "claimsPerReserveDollar": "1063829787234042553"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "1.3020",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "94",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.06",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "5 independent markets at 5%: bound 1.0198, lock 94 cents, 1.06 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "5",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "250000",
+        "variance": "237500115125",
+        "deviation": "487340",
+        "bound": "5098972",
+        "totalPayout": "5000000",
+        "premiumsHeld": "300000",
+        "lock": "4700000",
+        "fullyLocked": true,
+        "boundPerShare": "1019794400000000000",
+        "lockPerShare": "940000000000000000",
+        "claimsPerReserveDollar": "1063829787234042553"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "1.0198",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "94",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.06",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "6 independent markets at 5%: bound 0.9353, lock 87.5 cents, 1.14 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "6",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "300000",
+        "variance": "285000138150",
+        "deviation": "533855",
+        "bound": "5611791",
+        "totalPayout": "6000000",
+        "premiumsHeld": "360000",
+        "lock": "5251791",
+        "fullyLocked": false,
+        "boundPerShare": "935298500000000000",
+        "lockPerShare": "875298500000000000",
+        "claimsPerReserveDollar": "1142467398264706268"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.9353",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "87.5",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.14",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "10 independent markets at 5%: bound 0.7357, lock 67.6 cents, 1.48 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "10",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "500000",
+        "variance": "475000230250",
+        "deviation": "689203",
+        "bound": "7357484",
+        "totalPayout": "10000000",
+        "premiumsHeld": "600000",
+        "lock": "6757484",
+        "fullyLocked": false,
+        "boundPerShare": "735748400000000000",
+        "lockPerShare": "675748400000000000",
+        "claimsPerReserveDollar": "1479840721783433005"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.7357",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "67.6",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.48",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "30 independent markets at 5%: bound 0.4459, lock 38.6 cents, 2.59 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "30",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "1500000",
+        "variance": "1425000690750",
+        "deviation": "1193734",
+        "bound": "13377504",
+        "totalPayout": "30000000",
+        "premiumsHeld": "1800000",
+        "lock": "11577504",
+        "fullyLocked": false,
+        "boundPerShare": "445916800000000000",
+        "lockPerShare": "385916800000000000",
+        "claimsPerReserveDollar": "2591232099768654798"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.4459",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "38.6",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "2.59",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "100 independent markets at 5%: bound 0.2669, lock 20.7 cents, 4.83 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "100",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "5000000",
+        "variance": "4750002302500",
+        "deviation": "2179450",
+        "bound": "26685254",
+        "totalPayout": "100000000",
+        "premiumsHeld": "6000000",
+        "lock": "20685254",
+        "fullyLocked": false,
+        "boundPerShare": "266852540000000000",
+        "lockPerShare": "206852540000000000",
+        "claimsPerReserveDollar": "4834361714871859924"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.2669",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "20.7",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "4.83",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "300 independent markets at 5%: bound 0.1752, lock 11.5 cents, 8.68 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "300",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "15000000",
+        "variance": "14250006907500",
+        "deviation": "3774919",
+        "bound": "52559970",
+        "totalPayout": "300000000",
+        "premiumsHeld": "18000000",
+        "lock": "34559970",
+        "fullyLocked": false,
+        "boundPerShare": "175199900000000000",
+        "lockPerShare": "115199900000000000",
+        "claimsPerReserveDollar": "8680563090766571845"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.1752",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "11.5",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "8.68",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "1000 independent markets at 5%: bound 0.1186, lock 5.9 cents, 17.07 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "1000",
+        "shares": "1000000",
+        "bid": "40000",
+        "ask": "50000",
+        "price": "60000"
+      },
+      "expected": {
+        "mean": "50000000",
+        "variance": "47500023025000",
+        "deviation": "6892027",
+        "bound": "118574803",
+        "totalPayout": "1000000000",
+        "premiumsHeld": "60000000",
+        "lock": "58574803",
+        "fullyLocked": false,
+        "boundPerShare": "118574803000000000",
+        "lockPerShare": "58574803000000000",
+        "claimsPerReserveDollar": "17072187165529178134"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.1186",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "5.9",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "17.07",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "1 independent market at 2%: bound 1.4130, lock 97 cents, 1.03 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "1",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "20000",
+        "variance": "19600000000",
+        "deviation": "140000",
+        "bound": "1412983",
+        "totalPayout": "1000000",
+        "premiumsHeld": "30000",
+        "lock": "970000",
+        "fullyLocked": true,
+        "boundPerShare": "1412983000000000000",
+        "lockPerShare": "970000000000000000",
+        "claimsPerReserveDollar": "1030927835051546391"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "1.4130",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "97",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.03",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "3 independent markets at 2%: bound 0.8242, lock 79.4 cents, 1.26 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "3",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "60000",
+        "variance": "58800000000",
+        "deviation": "242488",
+        "bound": "2472726",
+        "totalPayout": "3000000",
+        "premiumsHeld": "90000",
+        "lock": "2382726",
+        "fullyLocked": false,
+        "boundPerShare": "824242000000000000",
+        "lockPerShare": "794242000000000000",
+        "claimsPerReserveDollar": "1259062099460869609"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.8242",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "79.4",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.26",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "5 independent markets at 2%: bound 0.6430, lock 61.3 cents, 1.63 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "5",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "100000",
+        "variance": "98000000000",
+        "deviation": "313050",
+        "bound": "3214809",
+        "totalPayout": "5000000",
+        "premiumsHeld": "150000",
+        "lock": "3064809",
+        "fullyLocked": false,
+        "boundPerShare": "642961800000000000",
+        "lockPerShare": "612961800000000000",
+        "claimsPerReserveDollar": "1631423034844912032"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.6430",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "61.3",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.63",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "6 independent markets at 2%: bound 0.5887, lock 55.9 cents, 1.79 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "6",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "120000",
+        "variance": "117600000000",
+        "deviation": "342929",
+        "bound": "3532101",
+        "totalPayout": "6000000",
+        "premiumsHeld": "180000",
+        "lock": "3352101",
+        "fullyLocked": false,
+        "boundPerShare": "588683500000000000",
+        "lockPerShare": "558683500000000000",
+        "claimsPerReserveDollar": "1789922201031532164"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.5887",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "55.9",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.79",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "10 independent markets at 2%: bound 0.4605, lock 43.0 cents, 2.32 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "10",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "200000",
+        "variance": "196000000000",
+        "deviation": "442719",
+        "bound": "4604999",
+        "totalPayout": "10000000",
+        "premiumsHeld": "300000",
+        "lock": "4304999",
+        "fullyLocked": false,
+        "boundPerShare": "460499900000000000",
+        "lockPerShare": "430499900000000000",
+        "claimsPerReserveDollar": "2322880911238306907"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.4605",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "43.0",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "2.32",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "30 independent markets at 2%: bound 0.2743, lock 24.4 cents, 4.09 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "30",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "600000",
+        "variance": "588000000000",
+        "deviation": "766812",
+        "bound": "8229684",
+        "totalPayout": "30000000",
+        "premiumsHeld": "900000",
+        "lock": "7329684",
+        "fullyLocked": false,
+        "boundPerShare": "274322800000000000",
+        "lockPerShare": "244322800000000000",
+        "claimsPerReserveDollar": "4092945889618160892"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.2743",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "24.4",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "4.09",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "100 independent markets at 2%: bound 0.1593, lock 12.9 cents, 7.73 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "100",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "2000000",
+        "variance": "1960000000000",
+        "deviation": "1400000",
+        "bound": "15929825",
+        "totalPayout": "100000000",
+        "premiumsHeld": "3000000",
+        "lock": "12929825",
+        "fullyLocked": false,
+        "boundPerShare": "159298250000000000",
+        "lockPerShare": "129298250000000000",
+        "claimsPerReserveDollar": "7734056725439052732"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.1593",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "12.9",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "7.73",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "300 independent markets at 2%: bound 0.1004, lock 7.0 cents, 14.20 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "300",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "6000000",
+        "variance": "5880000000000",
+        "deviation": "2424872",
+        "bound": "30127172",
+        "totalPayout": "300000000",
+        "premiumsHeld": "9000000",
+        "lock": "21127172",
+        "fullyLocked": false,
+        "boundPerShare": "100423906666666666",
+        "lockPerShare": "70423906666666666",
+        "claimsPerReserveDollar": "14199723465118757967"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.1004",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "7.0",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "14.20",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "1000 independent markets at 2%: bound 0.0640, lock 3.4 cents, 29.37 of claims per reserve dollar",
+      "source": "section 8.8 table",
+      "function": "lockTable",
+      "input": {
+        "markets": "1000",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "20000000",
+        "variance": "19600000000000",
+        "deviation": "4427189",
+        "bound": "64049975",
+        "totalPayout": "1000000000",
+        "premiumsHeld": "30000000",
+        "lock": "34049975",
+        "fullyLocked": false,
+        "boundPerShare": "64049975000000000",
+        "lockPerShare": "34049975000000000",
+        "claimsPerReserveDollar": "29368597186928918450"
+      },
+      "specFigures": [
+        {
+          "field": "boundPerShare",
+          "figure": "0.0640",
+          "scale": 18
+        },
+        {
+          "field": "lockPerShare",
+          "figure": "3.4",
+          "scale": 16
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "29.37",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "ten event markets at 5%, 1,000 shares each: lock 6,757 instead of 9,400",
+      "source": "sections 1.2, 8.8 and 21.2",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "600000000",
+        "binaries": [],
+        "events": [
+          {
+            "id": "tally-0",
+            "group": {
+              "kind": "tag",
+              "id": "tag-0"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-1",
+            "group": {
+              "kind": "tag",
+              "id": "tag-1"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-2",
+            "group": {
+              "kind": "tag",
+              "id": "tag-2"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-3",
+            "group": {
+              "kind": "tag",
+              "id": "tag-3"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-4",
+            "group": {
+              "kind": "tag",
+              "id": "tag-4"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-5",
+            "group": {
+              "kind": "tag",
+              "id": "tag-5"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-6",
+            "group": {
+              "kind": "tag",
+              "id": "tag-6"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-7",
+            "group": {
+              "kind": "tag",
+              "id": "tag-7"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-8",
+            "group": {
+              "kind": "tag",
+              "id": "tag-8"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-9",
+            "group": {
+              "kind": "tag",
+              "id": "tag-9"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "500000000",
+        "variance": "475000003587227040",
+        "deviation": "689202441",
+        "bound": "7357477705",
+        "totalPayout": "10000000000",
+        "premiumsHeld": "600000000",
+        "lock": "6757477705",
+        "fullyLocked": false,
+        "boundPerShare": "735747770500000000",
+        "lockPerShare": "675747770500000000",
+        "claimsPerReserveDollar": "1479842100344746901",
+        "markets": [
+          {
+            "id": "tally-0",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-1",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-2",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-3",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-4",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-5",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-6",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-7",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-8",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          },
+          {
+            "id": "tally-9",
+            "mean": "50000000",
+            "contribution": "735747759",
+            "share": "675747771"
+          }
+        ]
+      },
+      "specFigures": [
+        {
+          "field": "mean",
+          "figure": "500",
+          "scale": 6
+        },
+        {
+          "field": "deviation",
+          "figure": "689.2",
+          "scale": 6
+        },
+        {
+          "field": "bound",
+          "figure": "7357",
+          "scale": 6
+        },
+        {
+          "field": "lock",
+          "figure": "6757",
+          "scale": 6
+        },
+        {
+          "field": "markets.0.share",
+          "figure": "675.7",
+          "scale": 6
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "1.48",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "100 independent event markets at 2%, 1 share each: lock 12.93 instead of 97",
+      "source": "sections 1.2, 8.8 and 21.2",
+      "function": "lockTable",
+      "input": {
+        "markets": "100",
+        "shares": "1000000",
+        "bid": "10000",
+        "ask": "20000",
+        "price": "30000"
+      },
+      "expected": {
+        "mean": "2000000",
+        "variance": "1960000000000",
+        "deviation": "1400000",
+        "bound": "15929825",
+        "totalPayout": "100000000",
+        "premiumsHeld": "3000000",
+        "lock": "12929825",
+        "fullyLocked": false,
+        "boundPerShare": "159298250000000000",
+        "lockPerShare": "129298250000000000",
+        "claimsPerReserveDollar": "7734056725439052732"
+      },
+      "specFigures": [
+        {
+          "field": "mean",
+          "figure": "2",
+          "scale": 6
+        },
+        {
+          "field": "deviation",
+          "figure": "1.4",
+          "scale": 6
+        },
+        {
+          "field": "bound",
+          "figure": "15.93",
+          "scale": 6
+        },
+        {
+          "field": "lock",
+          "figure": "12.93",
+          "scale": 6
+        },
+        {
+          "field": "claimsPerReserveDollar",
+          "figure": "7.7",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "100 price binaries at 2% over four asset classes stay fully locked at 97",
+      "source": "sections 1.2 and 8.8",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "3000000",
+        "events": [],
+        "binaries": [
+          {
+            "id": "b-0",
+            "assetClass": "crypto",
+            "feed": "feed-0",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-1",
+            "assetClass": "metals",
+            "feed": "feed-1",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-2",
+            "assetClass": "fx",
+            "feed": "feed-2",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-3",
+            "assetClass": "equities",
+            "feed": "feed-3",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-4",
+            "assetClass": "crypto",
+            "feed": "feed-4",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-5",
+            "assetClass": "metals",
+            "feed": "feed-5",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-6",
+            "assetClass": "fx",
+            "feed": "feed-6",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-7",
+            "assetClass": "equities",
+            "feed": "feed-7",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-8",
+            "assetClass": "crypto",
+            "feed": "feed-8",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-9",
+            "assetClass": "metals",
+            "feed": "feed-9",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-10",
+            "assetClass": "fx",
+            "feed": "feed-10",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-11",
+            "assetClass": "equities",
+            "feed": "feed-11",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-12",
+            "assetClass": "crypto",
+            "feed": "feed-12",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-13",
+            "assetClass": "metals",
+            "feed": "feed-13",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-14",
+            "assetClass": "fx",
+            "feed": "feed-14",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-15",
+            "assetClass": "equities",
+            "feed": "feed-15",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-16",
+            "assetClass": "crypto",
+            "feed": "feed-16",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-17",
+            "assetClass": "metals",
+            "feed": "feed-17",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-18",
+            "assetClass": "fx",
+            "feed": "feed-18",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-19",
+            "assetClass": "equities",
+            "feed": "feed-19",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-20",
+            "assetClass": "crypto",
+            "feed": "feed-20",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-21",
+            "assetClass": "metals",
+            "feed": "feed-21",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-22",
+            "assetClass": "fx",
+            "feed": "feed-22",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-23",
+            "assetClass": "equities",
+            "feed": "feed-23",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-24",
+            "assetClass": "crypto",
+            "feed": "feed-24",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-25",
+            "assetClass": "metals",
+            "feed": "feed-25",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-26",
+            "assetClass": "fx",
+            "feed": "feed-26",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-27",
+            "assetClass": "equities",
+            "feed": "feed-27",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-28",
+            "assetClass": "crypto",
+            "feed": "feed-28",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-29",
+            "assetClass": "metals",
+            "feed": "feed-29",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-30",
+            "assetClass": "fx",
+            "feed": "feed-30",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-31",
+            "assetClass": "equities",
+            "feed": "feed-31",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-32",
+            "assetClass": "crypto",
+            "feed": "feed-32",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-33",
+            "assetClass": "metals",
+            "feed": "feed-33",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-34",
+            "assetClass": "fx",
+            "feed": "feed-34",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-35",
+            "assetClass": "equities",
+            "feed": "feed-35",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-36",
+            "assetClass": "crypto",
+            "feed": "feed-36",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-37",
+            "assetClass": "metals",
+            "feed": "feed-37",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-38",
+            "assetClass": "fx",
+            "feed": "feed-38",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-39",
+            "assetClass": "equities",
+            "feed": "feed-39",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-40",
+            "assetClass": "crypto",
+            "feed": "feed-40",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-41",
+            "assetClass": "metals",
+            "feed": "feed-41",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-42",
+            "assetClass": "fx",
+            "feed": "feed-42",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-43",
+            "assetClass": "equities",
+            "feed": "feed-43",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-44",
+            "assetClass": "crypto",
+            "feed": "feed-44",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-45",
+            "assetClass": "metals",
+            "feed": "feed-45",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-46",
+            "assetClass": "fx",
+            "feed": "feed-46",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-47",
+            "assetClass": "equities",
+            "feed": "feed-47",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-48",
+            "assetClass": "crypto",
+            "feed": "feed-48",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-49",
+            "assetClass": "metals",
+            "feed": "feed-49",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-50",
+            "assetClass": "fx",
+            "feed": "feed-50",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-51",
+            "assetClass": "equities",
+            "feed": "feed-51",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-52",
+            "assetClass": "crypto",
+            "feed": "feed-52",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-53",
+            "assetClass": "metals",
+            "feed": "feed-53",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-54",
+            "assetClass": "fx",
+            "feed": "feed-54",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-55",
+            "assetClass": "equities",
+            "feed": "feed-55",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-56",
+            "assetClass": "crypto",
+            "feed": "feed-56",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-57",
+            "assetClass": "metals",
+            "feed": "feed-57",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-58",
+            "assetClass": "fx",
+            "feed": "feed-58",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-59",
+            "assetClass": "equities",
+            "feed": "feed-59",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-60",
+            "assetClass": "crypto",
+            "feed": "feed-60",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-61",
+            "assetClass": "metals",
+            "feed": "feed-61",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-62",
+            "assetClass": "fx",
+            "feed": "feed-62",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-63",
+            "assetClass": "equities",
+            "feed": "feed-63",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-64",
+            "assetClass": "crypto",
+            "feed": "feed-64",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-65",
+            "assetClass": "metals",
+            "feed": "feed-65",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-66",
+            "assetClass": "fx",
+            "feed": "feed-66",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-67",
+            "assetClass": "equities",
+            "feed": "feed-67",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-68",
+            "assetClass": "crypto",
+            "feed": "feed-68",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-69",
+            "assetClass": "metals",
+            "feed": "feed-69",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-70",
+            "assetClass": "fx",
+            "feed": "feed-70",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-71",
+            "assetClass": "equities",
+            "feed": "feed-71",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-72",
+            "assetClass": "crypto",
+            "feed": "feed-72",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-73",
+            "assetClass": "metals",
+            "feed": "feed-73",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-74",
+            "assetClass": "fx",
+            "feed": "feed-74",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-75",
+            "assetClass": "equities",
+            "feed": "feed-75",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-76",
+            "assetClass": "crypto",
+            "feed": "feed-76",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-77",
+            "assetClass": "metals",
+            "feed": "feed-77",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-78",
+            "assetClass": "fx",
+            "feed": "feed-78",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-79",
+            "assetClass": "equities",
+            "feed": "feed-79",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-80",
+            "assetClass": "crypto",
+            "feed": "feed-80",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-81",
+            "assetClass": "metals",
+            "feed": "feed-81",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-82",
+            "assetClass": "fx",
+            "feed": "feed-82",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-83",
+            "assetClass": "equities",
+            "feed": "feed-83",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-84",
+            "assetClass": "crypto",
+            "feed": "feed-84",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-85",
+            "assetClass": "metals",
+            "feed": "feed-85",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-86",
+            "assetClass": "fx",
+            "feed": "feed-86",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-87",
+            "assetClass": "equities",
+            "feed": "feed-87",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-88",
+            "assetClass": "crypto",
+            "feed": "feed-88",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-89",
+            "assetClass": "metals",
+            "feed": "feed-89",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-90",
+            "assetClass": "fx",
+            "feed": "feed-90",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-91",
+            "assetClass": "equities",
+            "feed": "feed-91",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-92",
+            "assetClass": "crypto",
+            "feed": "feed-92",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-93",
+            "assetClass": "metals",
+            "feed": "feed-93",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-94",
+            "assetClass": "fx",
+            "feed": "feed-94",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-95",
+            "assetClass": "equities",
+            "feed": "feed-95",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-96",
+            "assetClass": "crypto",
+            "feed": "feed-96",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-97",
+            "assetClass": "metals",
+            "feed": "feed-97",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-98",
+            "assetClass": "fx",
+            "feed": "feed-98",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          },
+          {
+            "id": "b-99",
+            "assetClass": "equities",
+            "feed": "feed-99",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000",
+            "noShares": "0",
+            "aboveOdds": "20000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "2000000",
+        "variance": "122500000000000",
+        "deviation": "11067972",
+        "bound": "112124931",
+        "totalPayout": "100000000",
+        "premiumsHeld": "3000000",
+        "lock": "97000000",
+        "fullyLocked": true,
+        "boundPerShare": "1121249310000000000",
+        "lockPerShare": "970000000000000000",
+        "claimsPerReserveDollar": "1030927835051546391",
+        "markets": [
+          {
+            "id": "b-0",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-1",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-2",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-3",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-4",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-5",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-6",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-7",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-8",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-9",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-10",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-11",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-12",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-13",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-14",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-15",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-16",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-17",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-18",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-19",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-20",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-21",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-22",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-23",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-24",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-25",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-26",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-27",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-28",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-29",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-30",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-31",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-32",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-33",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-34",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-35",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-36",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-37",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-38",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-39",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-40",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-41",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-42",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-43",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-44",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-45",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-46",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-47",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-48",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-49",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-50",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-51",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-52",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-53",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-54",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-55",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-56",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-57",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-58",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-59",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-60",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-61",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-62",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-63",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-64",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-65",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-66",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-67",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-68",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-69",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-70",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-71",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-72",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-73",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-74",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-75",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-76",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-77",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-78",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-79",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-80",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-81",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-82",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-83",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-84",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-85",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-86",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-87",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-88",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-89",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-90",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-91",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-92",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-93",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-94",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-95",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-96",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-97",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-98",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          },
+          {
+            "id": "b-99",
+            "mean": "20000",
+            "contribution": "1121242",
+            "share": "970000"
+          }
+        ]
+      },
+      "specFigures": [
+        {
+          "field": "variance",
+          "figure": "122.5",
+          "scale": 12
+        },
+        {
+          "field": "deviation",
+          "figure": "11.07",
+          "scale": 6
+        },
+        {
+          "field": "bound",
+          "figure": "112.1",
+          "scale": 6
+        },
+        {
+          "field": "lock",
+          "figure": "97",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "ten markets on one tag count as one risk: fully locked at 9,400",
+      "source": "section 21.2",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "600000000",
+        "binaries": [],
+        "events": [
+          {
+            "id": "tally-0",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-1",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-2",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-3",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-4",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-5",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-6",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-7",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-8",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          },
+          {
+            "id": "tally-9",
+            "group": {
+              "kind": "tag",
+              "id": "one-election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "500000000",
+        "variance": "4750000035872270400",
+        "deviation": "2179449480",
+        "bound": "22185248525",
+        "totalPayout": "10000000000",
+        "premiumsHeld": "600000000",
+        "lock": "9400000000",
+        "fullyLocked": true,
+        "boundPerShare": "2218524852500000000",
+        "lockPerShare": "940000000000000000",
+        "claimsPerReserveDollar": "1063829787234042553",
+        "markets": [
+          {
+            "id": "tally-0",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-1",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-2",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-3",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-4",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-5",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-6",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-7",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-8",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          },
+          {
+            "id": "tally-9",
+            "mean": "50000000",
+            "contribution": "2218524832",
+            "share": "940000000"
+          }
+        ]
+      },
+      "specFigures": [
+        {
+          "field": "deviation",
+          "figure": "2179",
+          "scale": 6
+        },
+        {
+          "field": "bound",
+          "figure": "22185",
+          "scale": 6
+        },
+        {
+          "field": "lock",
+          "figure": "9400",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "yes and no in one event market offset: only the net shares carry variance",
+      "source": "section 8.7",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "1030000000",
+        "binaries": [],
+        "events": [
+          {
+            "id": "both-sides",
+            "group": {
+              "kind": "tag",
+              "id": "election"
+            },
+            "yesShares": "1000000000",
+            "noShares": "1000000000",
+            "bid": "450000",
+            "ask": "470000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "1020000000",
+        "variance": "0",
+        "deviation": "0",
+        "bound": "1020000000",
+        "totalPayout": "2000000000",
+        "premiumsHeld": "1030000000",
+        "lock": "0",
+        "fullyLocked": false,
+        "boundPerShare": "510000000000000000",
+        "lockPerShare": "0",
+        "claimsPerReserveDollar": null,
+        "markets": [
+          {
+            "id": "both-sides",
+            "mean": "1020000000",
+            "contribution": "1020000000",
+            "share": "0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "one-sided event market uses p closest to 50% within bid and ask",
+      "source": "section 8.7",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "40000000",
+        "binaries": [],
+        "events": [
+          {
+            "id": "long-shot",
+            "group": {
+              "kind": "tag",
+              "id": "match"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "20000",
+            "ask": "30000"
+          },
+          {
+            "id": "coin-flip",
+            "group": {
+              "kind": "tag",
+              "id": "data"
+            },
+            "yesShares": "100000000",
+            "noShares": "0",
+            "bid": "480000",
+            "ask": "530000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "83000000",
+        "variance": "31600000309677284",
+        "deviation": "177763890",
+        "bound": "1851728374",
+        "totalPayout": "1100000000",
+        "premiumsHeld": "40000000",
+        "lock": "1060000000",
+        "fullyLocked": true,
+        "boundPerShare": "1683389430909090909",
+        "lockPerShare": "963636363636363636",
+        "claimsPerReserveDollar": "1037735849056603773",
+        "markets": [
+          {
+            "id": "long-shot",
+            "mean": "30000000",
+            "contribution": "1658797290",
+            "share": "949558910"
+          },
+          {
+            "id": "coin-flip",
+            "mean": "53000000",
+            "contribution": "192931033",
+            "share": "110441091"
+          }
+        ]
+      }
+    },
+    {
+      "name": "above and below one strike with one expiry combine exactly into a certain payout",
+      "source": "sections 8.6 and 8.7",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "1040000000",
+        "events": [],
+        "binaries": [
+          {
+            "id": "above-150",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "aboveOdds": "400000000000000000"
+          },
+          {
+            "id": "below-150",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "below",
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "aboveOdds": "400000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "1000000000",
+        "variance": "0",
+        "deviation": "0",
+        "bound": "1000000000",
+        "totalPayout": "2000000000",
+        "premiumsHeld": "1040000000",
+        "lock": "0",
+        "fullyLocked": false,
+        "boundPerShare": "500000000000000000",
+        "lockPerShare": "0",
+        "claimsPerReserveDollar": null,
+        "markets": [
+          {
+            "id": "above-150",
+            "mean": "400000000",
+            "contribution": "400000000",
+            "share": "0"
+          },
+          {
+            "id": "below-150",
+            "mean": "600000000",
+            "contribution": "600000000",
+            "share": "0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "two strikes with one expiry combine from the probability of each interval",
+      "source": "sections 8.6 and 8.7",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "700000000",
+        "events": [],
+        "binaries": [
+          {
+            "id": "above-140",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798675200",
+            "strike": "14000000000",
+            "direction": "above",
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "aboveOdds": "600000000000000000"
+          },
+          {
+            "id": "above-160",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798675200",
+            "strike": "16000000000",
+            "direction": "above",
+            "yesShares": "0",
+            "noShares": "1000000000",
+            "aboveOdds": "250000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "1350000000",
+        "variance": "227500000278099201",
+        "deviation": "476969601",
+        "bound": "6095787609",
+        "totalPayout": "2000000000",
+        "premiumsHeld": "700000000",
+        "lock": "1300000000",
+        "fullyLocked": true,
+        "boundPerShare": "3047893804500000000",
+        "lockPerShare": "650000000000000000",
+        "claimsPerReserveDollar": "1538461538461538461",
+        "markets": [
+          {
+            "id": "above-140",
+            "mean": "600000000",
+            "contribution": "3520484677",
+            "share": "750785688"
+          },
+          {
+            "id": "above-160",
+            "mean": "750000000",
+            "contribution": "2575302921",
+            "share": "549214313"
+          }
+        ]
+      }
+    },
+    {
+      "name": "different expiries on one feed are perfectly correlated",
+      "source": "sections 8.6 and 8.7",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "400000000",
+        "events": [],
+        "binaries": [
+          {
+            "id": "above-150-t1",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "aboveOdds": "400000000000000000"
+          },
+          {
+            "id": "above-150-t2",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798761600",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "aboveOdds": "450000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "850000000",
+        "variance": "974942306035822224",
+        "deviation": "987391668",
+        "bound": "10674423052",
+        "totalPayout": "2000000000",
+        "premiumsHeld": "400000000",
+        "lock": "1600000000",
+        "fullyLocked": true,
+        "boundPerShare": "5337211526000000000",
+        "lockPerShare": "800000000000000000",
+        "claimsPerReserveDollar": "1250000000000000000",
+        "markets": [
+          {
+            "id": "above-150-t1",
+            "mean": "400000000",
+            "contribution": "5274423037",
+            "share": "790588572"
+          },
+          {
+            "id": "above-150-t2",
+            "mean": "450000000",
+            "contribution": "5399999994",
+            "share": "809411429"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an offsetting market gets no share and the others are scaled to the lock",
+      "source": "section 8.7",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "200000000",
+        "events": [],
+        "binaries": [
+          {
+            "id": "buyers",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "aboveOdds": "300000000000000000"
+          },
+          {
+            "id": "hedge",
+            "assetClass": "crypto",
+            "feed": "SOL-USD",
+            "expiresAt": "1798675200",
+            "strike": "15000000000",
+            "direction": "above",
+            "yesShares": "0",
+            "noShares": "300000000",
+            "aboveOdds": "300000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "510000000",
+        "variance": "102900000226529401",
+        "deviation": "320780299",
+        "bound": "3701723676",
+        "totalPayout": "1300000000",
+        "premiumsHeld": "200000000",
+        "lock": "1100000000",
+        "fullyLocked": true,
+        "boundPerShare": "2847479750769230769",
+        "lockPerShare": "846153846153846153",
+        "claimsPerReserveDollar": "1181818181818181818",
+        "markets": [
+          {
+            "id": "buyers",
+            "mean": "300000000",
+            "contribution": "4859605231",
+            "share": "1100000000"
+          },
+          {
+            "id": "hedge",
+            "mean": "210000000",
+            "contribution": "-1157881565",
+            "share": "0"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an event about a listed asset's price joins its asset class, with the 0.5 floor to metals",
+      "source": "sections 8.6 and 9.3",
+      "function": "bookRisk",
+      "input": {
+        "premiumsHeld": "150000000",
+        "events": [
+          {
+            "id": "btc-100k",
+            "group": {
+              "kind": "assetClass",
+              "assetClass": "crypto"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "90000",
+            "ask": "100000"
+          },
+          {
+            "id": "rates",
+            "group": {
+              "kind": "tag",
+              "id": "fed-december"
+            },
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "bid": "40000",
+            "ask": "50000"
+          }
+        ],
+        "binaries": [
+          {
+            "id": "gold-above",
+            "assetClass": "metals",
+            "feed": "XAU-USD",
+            "expiresAt": "1798675200",
+            "strike": "300000000000",
+            "direction": "above",
+            "yesShares": "1000000000",
+            "noShares": "0",
+            "aboveOdds": "50000000000000000"
+          }
+        ]
+      },
+      "expected": {
+        "mean": "200000000",
+        "variance": "250383485117445408",
+        "deviation": "500383339",
+        "bound": "5178751361",
+        "totalPayout": "3000000000",
+        "premiumsHeld": "150000000",
+        "lock": "2850000000",
+        "fullyLocked": true,
+        "boundPerShare": "1726250453666666666",
+        "lockPerShare": "950000000000000000",
+        "claimsPerReserveDollar": "1052631578947368421",
+        "markets": [
+          {
+            "id": "btc-100k",
+            "mean": "100000000",
+            "contribution": "2539664401",
+            "share": "1397642620"
+          },
+          {
+            "id": "rates",
+            "mean": "50000000",
+            "contribution": "994513923",
+            "share": "547306583"
+          },
+          {
+            "id": "gold-above",
+            "mean": "50000000",
+            "contribution": "1644572985",
+            "share": "905050799"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a book holding exactly its bound has at most a 1% shortfall chance",
+      "source": "sections 8.5 and 8.7",
+      "function": "shortfallChance",
+      "input": {
+        "book": {
+          "premiumsHeld": "600000000",
+          "binaries": [],
+          "events": [
+            {
+              "id": "tally-0",
+              "group": {
+                "kind": "tag",
+                "id": "tag-0"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-1",
+              "group": {
+                "kind": "tag",
+                "id": "tag-1"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-2",
+              "group": {
+                "kind": "tag",
+                "id": "tag-2"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-3",
+              "group": {
+                "kind": "tag",
+                "id": "tag-3"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-4",
+              "group": {
+                "kind": "tag",
+                "id": "tag-4"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-5",
+              "group": {
+                "kind": "tag",
+                "id": "tag-5"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-6",
+              "group": {
+                "kind": "tag",
+                "id": "tag-6"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-7",
+              "group": {
+                "kind": "tag",
+                "id": "tag-7"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-8",
+              "group": {
+                "kind": "tag",
+                "id": "tag-8"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-9",
+              "group": {
+                "kind": "tag",
+                "id": "tag-9"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            }
+          ]
+        },
+        "sharedReserve": "6757477705"
+      },
+      "expected": {
+        "chance": "9999999974855455"
+      },
+      "specFigures": [
+        {
+          "field": "chance",
+          "figure": "1",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "a fully locked book has no shortfall chance",
+      "source": "section 8.5",
+      "function": "shortfallChance",
+      "input": {
+        "book": {
+          "premiumsHeld": "60000000",
+          "binaries": [],
+          "events": [
+            {
+              "id": "single",
+              "group": {
+                "kind": "tag",
+                "id": "tag"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            }
+          ]
+        },
+        "sharedReserve": "940000000"
+      },
+      "expected": {
+        "chance": "0"
+      }
+    },
+    {
+      "name": "a book short of its lock shows more than 1%",
+      "source": "section 8.7",
+      "function": "shortfallChance",
+      "input": {
+        "book": {
+          "premiumsHeld": "600000000",
+          "binaries": [],
+          "events": [
+            {
+              "id": "tally-0",
+              "group": {
+                "kind": "tag",
+                "id": "tag-0"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-1",
+              "group": {
+                "kind": "tag",
+                "id": "tag-1"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-2",
+              "group": {
+                "kind": "tag",
+                "id": "tag-2"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-3",
+              "group": {
+                "kind": "tag",
+                "id": "tag-3"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-4",
+              "group": {
+                "kind": "tag",
+                "id": "tag-4"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-5",
+              "group": {
+                "kind": "tag",
+                "id": "tag-5"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-6",
+              "group": {
+                "kind": "tag",
+                "id": "tag-6"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-7",
+              "group": {
+                "kind": "tag",
+                "id": "tag-7"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-8",
+              "group": {
+                "kind": "tag",
+                "id": "tag-8"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-9",
+              "group": {
+                "kind": "tag",
+                "id": "tag-9"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            }
+          ]
+        },
+        "sharedReserve": "3000000000"
+      },
+      "expected": {
+        "chance": "47099653288871581"
+      }
+    },
+    {
+      "name": "with only its premiums the ten-market book has a 97.9% shortfall chance",
+      "source": "section 8.7",
+      "function": "shortfallChance",
+      "input": {
+        "book": {
+          "premiumsHeld": "600000000",
+          "binaries": [],
+          "events": [
+            {
+              "id": "tally-0",
+              "group": {
+                "kind": "tag",
+                "id": "tag-0"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-1",
+              "group": {
+                "kind": "tag",
+                "id": "tag-1"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-2",
+              "group": {
+                "kind": "tag",
+                "id": "tag-2"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-3",
+              "group": {
+                "kind": "tag",
+                "id": "tag-3"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-4",
+              "group": {
+                "kind": "tag",
+                "id": "tag-4"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-5",
+              "group": {
+                "kind": "tag",
+                "id": "tag-5"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-6",
+              "group": {
+                "kind": "tag",
+                "id": "tag-6"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-7",
+              "group": {
+                "kind": "tag",
+                "id": "tag-7"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-8",
+              "group": {
+                "kind": "tag",
+                "id": "tag-8"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-9",
+              "group": {
+                "kind": "tag",
+                "id": "tag-9"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            }
+          ]
+        },
+        "sharedReserve": "0"
+      },
+      "expected": {
+        "chance": "979381443451471018"
+      },
+      "specFigures": [
+        {
+          "field": "chance",
+          "figure": "97.9",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "holdings at or below the mean give 100%",
+      "source": "section 8.7",
+      "function": "shortfallChance",
+      "input": {
+        "book": {
+          "premiumsHeld": "450000000",
+          "binaries": [],
+          "events": [
+            {
+              "id": "tally-0",
+              "group": {
+                "kind": "tag",
+                "id": "tag-0"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-1",
+              "group": {
+                "kind": "tag",
+                "id": "tag-1"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-2",
+              "group": {
+                "kind": "tag",
+                "id": "tag-2"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-3",
+              "group": {
+                "kind": "tag",
+                "id": "tag-3"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-4",
+              "group": {
+                "kind": "tag",
+                "id": "tag-4"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-5",
+              "group": {
+                "kind": "tag",
+                "id": "tag-5"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-6",
+              "group": {
+                "kind": "tag",
+                "id": "tag-6"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-7",
+              "group": {
+                "kind": "tag",
+                "id": "tag-7"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-8",
+              "group": {
+                "kind": "tag",
+                "id": "tag-8"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            },
+            {
+              "id": "tally-9",
+              "group": {
+                "kind": "tag",
+                "id": "tag-9"
+              },
+              "yesShares": "1000000000",
+              "noShares": "0",
+              "bid": "40000",
+              "ask": "50000"
+            }
+          ]
+        },
+        "sharedReserve": "50000000"
+      },
+      "expected": {
+        "chance": "1000000000000000000"
+      }
+    },
+    {
+      "name": "markets sharing a tag join one group, transitively",
+      "source": "section 9.3",
+      "function": "mergeTagGroups",
+      "input": {
+        "markets": [
+          {
+            "id": "a",
+            "tags": [
+              "senate"
+            ]
+          },
+          {
+            "id": "b",
+            "tags": [
+              "house",
+              "senate"
+            ]
+          },
+          {
+            "id": "c",
+            "tags": [
+              "governor",
+              "house"
+            ]
+          },
+          {
+            "id": "d",
+            "tags": [
+              "match"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "a": "governor",
+        "b": "governor",
+        "c": "governor",
+        "d": "match"
+      }
+    }
+  ]
+}

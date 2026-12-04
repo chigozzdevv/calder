@@ -1,0 +1,546 @@
+{
+  "module": "claim-pricing",
+  "description": "Sections 8.4, 8.10, 9.4 and 9.9. Prices, bids and asks are USDC per share at 1e6; fair odds, markup and spreads at 1e18 per share. markup = min(max(1¢, ceil(2% × fair)), ceil((1 − fair) ÷ 2)). eventClaimPrice and binaryClaimPrice return { fairOdds, markup, exposureSpread, lagSpread, price }: a buy is ceil(fair + markup + exposure + lag) and a sale floor(fair − exposure − lag), at least 0. Binary inputs are Pyth mantissas (exponent −8), σ at 1e18 and the exposure and cap in USDC base units. claimAmounts: cost = ceil(shares × price), proceeds = floor(shares × price), maxCost = cost + floor(cost × slippageBps), shares in 6-decimal base units.",
+  "cases": [
+    {
+      "name": "markup on 5% is 1 cent",
+      "source": "section 8.4",
+      "function": "markup",
+      "input": {
+        "fairOdds": "50000000000000000"
+      },
+      "expected": {
+        "markup": "10000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "markup",
+          "figure": "1",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "markup on 60% is 2%: 1.2 cents",
+      "source": "section 8.4",
+      "function": "markup",
+      "input": {
+        "fairOdds": "600000000000000000"
+      },
+      "expected": {
+        "markup": "12000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "markup",
+          "figure": "1.2",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "the cap binds just above 1 / 1.04",
+      "source": "sections 8.4 and 24.1",
+      "function": "markup",
+      "input": {
+        "fairOdds": "961600000000000000"
+      },
+      "expected": {
+        "markup": "19200000000000000"
+      }
+    },
+    {
+      "name": "the cap doesn't bind just below it",
+      "source": "sections 8.4 and 24.1",
+      "function": "markup",
+      "input": {
+        "fairOdds": "961500000000000000"
+      },
+      "expected": {
+        "markup": "19230000000000000"
+      }
+    },
+    {
+      "name": "a 5% event long shot costs 6 cents",
+      "source": "sections 8.4 and 21.2",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "buy",
+        "outcome": "yes",
+        "bid": "40000",
+        "ask": "50000",
+        "exposure": "0",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "50000000000000000",
+        "markup": "10000000000000000",
+        "exposureSpread": "0",
+        "lagSpread": "0",
+        "price": "60000"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.06",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 2% claim costs 3 cents",
+      "source": "section 8.4",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "buy",
+        "outcome": "yes",
+        "bid": "10000",
+        "ask": "20000",
+        "exposure": "0",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "20000000000000000",
+        "markup": "10000000000000000",
+        "exposureSpread": "0",
+        "lagSpread": "0",
+        "price": "30000"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.03",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 98% claim costs 99 cents instead of 99.96",
+      "source": "section 8.4",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "buy",
+        "outcome": "yes",
+        "bid": "970000",
+        "ask": "980000",
+        "exposure": "0",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "980000000000000000",
+        "markup": "10000000000000000",
+        "exposureSpread": "0",
+        "lagSpread": "0",
+        "price": "990000"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.99",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a 99.5% claim costs 99.75 cents",
+      "source": "section 8.4",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "buy",
+        "outcome": "yes",
+        "bid": "990000",
+        "ask": "995000",
+        "exposure": "0",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "995000000000000000",
+        "markup": "2500000000000000",
+        "exposureSpread": "0",
+        "lagSpread": "0",
+        "price": "997500"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.9975",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "buying no prices from 1 - bid",
+      "source": "section 9.4",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "buy",
+        "outcome": "no",
+        "bid": "40000",
+        "ask": "50000",
+        "exposure": "0",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "960000000000000000",
+        "markup": "19200000000000000",
+        "exposureSpread": "0",
+        "lagSpread": "0",
+        "price": "979200"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.9792",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "the tag's exposure at half its cap adds half a cent",
+      "source": "section 9.4",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "buy",
+        "outcome": "yes",
+        "bid": "40000",
+        "ask": "50000",
+        "exposure": "5000000000",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "50000000000000000",
+        "markup": "10000000000000000",
+        "exposureSpread": "5000000000000000",
+        "lagSpread": "0",
+        "price": "65000"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.065",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "selling yes receives the bid minus the exposure spread",
+      "source": "sections 9.4 and 9.9",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "sell",
+        "outcome": "yes",
+        "bid": "490000",
+        "ask": "510000",
+        "exposure": "2500000000",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "490000000000000000",
+        "markup": "0",
+        "exposureSpread": "2500000000000000",
+        "lagSpread": "0",
+        "price": "487500"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.4875",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "selling no receives 1 - ask minus the exposure spread",
+      "source": "sections 9.4 and 9.9",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "sell",
+        "outcome": "no",
+        "bid": "490000",
+        "ask": "510000",
+        "exposure": "0",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "490000000000000000",
+        "markup": "0",
+        "exposureSpread": "0",
+        "lagSpread": "0",
+        "price": "490000"
+      },
+      "specFigures": [
+        {
+          "field": "price",
+          "figure": "0.49",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a sale's price never goes below zero",
+      "source": "decision: sale price floor",
+      "function": "eventClaimPrice",
+      "input": {
+        "trade": "sell",
+        "outcome": "yes",
+        "bid": "5000",
+        "ask": "10000",
+        "exposure": "10000000000",
+        "exposureCap": "10000000000"
+      },
+      "expected": {
+        "fairOdds": "5000000000000000",
+        "markup": "0",
+        "exposureSpread": "10000000000000000",
+        "lagSpread": "0",
+        "price": "0"
+      }
+    },
+    {
+      "name": "binary buy at the strike, 1 hour, 80% volatility",
+      "source": "sections 8.2 and 8.4",
+      "function": "binaryClaimPrice",
+      "input": {
+        "trade": "buy",
+        "direction": "above",
+        "outcome": "yes",
+        "price": "15000000000",
+        "strike": "15000000000",
+        "volatility": "800000000000000000",
+        "secondsToExpiry": "3600",
+        "maxPriceAgeSeconds": "5",
+        "exposure": "0",
+        "exposureCap": "20000000000"
+      },
+      "expected": {
+        "fairOdds": "498295030234383946",
+        "markup": "10000000000000000",
+        "exposureSpread": "0",
+        "lagSpread": "11862600722205102",
+        "price": "520158"
+      },
+      "specFigures": [
+        {
+          "field": "lagSpread",
+          "figure": "1.2",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "binary sale of the same claim",
+      "source": "section 8.10",
+      "function": "binaryClaimPrice",
+      "input": {
+        "trade": "sell",
+        "direction": "above",
+        "outcome": "yes",
+        "price": "15000000000",
+        "strike": "15000000000",
+        "volatility": "800000000000000000",
+        "secondsToExpiry": "3600",
+        "maxPriceAgeSeconds": "5",
+        "exposure": "0",
+        "exposureCap": "20000000000"
+      },
+      "expected": {
+        "fairOdds": "498295030234383946",
+        "markup": "0",
+        "exposureSpread": "0",
+        "lagSpread": "11862600722205102",
+        "price": "486432"
+      }
+    },
+    {
+      "name": "binary long shot: below $140 with SOL at $150 in 1 day",
+      "source": "sections 8.2 and 8.4",
+      "function": "binaryClaimPrice",
+      "input": {
+        "trade": "buy",
+        "direction": "below",
+        "outcome": "yes",
+        "price": "15000000000",
+        "strike": "14000000000",
+        "volatility": "800000000000000000",
+        "secondsToExpiry": "86400",
+        "maxPriceAgeSeconds": "5",
+        "exposure": "5000000000",
+        "exposureCap": "20000000000"
+      },
+      "expected": {
+        "fairOdds": "51900760543237825",
+        "markup": "10000000000000000",
+        "exposureSpread": "2500000000000000",
+        "lagSpread": "644875326576822",
+        "price": "65046"
+      }
+    },
+    {
+      "name": "binary near-certain no: the markup cap applies",
+      "source": "sections 8.4 and 24.1",
+      "function": "binaryClaimPrice",
+      "input": {
+        "trade": "buy",
+        "direction": "below",
+        "outcome": "no",
+        "price": "15000000000",
+        "strike": "13000000000",
+        "volatility": "800000000000000000",
+        "secondsToExpiry": "86400",
+        "maxPriceAgeSeconds": "5",
+        "exposure": "0",
+        "exposureCap": "20000000000"
+      },
+      "expected": {
+        "fairOdds": "999658713840926021",
+        "markup": "170643079536990",
+        "exposureSpread": "0",
+        "lagSpread": "7569084081583",
+        "price": "999837"
+      }
+    },
+    {
+      "name": "binary at the strike with 15 minutes to expiry: lag about 2.4 cents",
+      "source": "section 8.4",
+      "function": "binaryClaimPrice",
+      "input": {
+        "trade": "buy",
+        "direction": "above",
+        "outcome": "yes",
+        "price": "15000000000",
+        "strike": "15000000000",
+        "volatility": "800000000000000000",
+        "secondsToExpiry": "900",
+        "maxPriceAgeSeconds": "5",
+        "exposure": "0",
+        "exposureCap": "20000000000"
+      },
+      "expected": {
+        "fairOdds": "499147513170880197",
+        "markup": "10000000000000000",
+        "exposureSpread": "0",
+        "lagSpread": "23725363946346473",
+        "price": "532873"
+      },
+      "specFigures": [
+        {
+          "field": "lagSpread",
+          "figure": "2.4",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "1,000 shares at 6 cents cost 60, 0.5% slippage allows 60.30",
+      "source": "sections 18.5 and 21.2",
+      "function": "claimAmounts",
+      "input": {
+        "shares": "1000000000",
+        "price": "60000",
+        "slippageBps": "50"
+      },
+      "expected": {
+        "cost": "60000000",
+        "proceeds": "60000000",
+        "maxCost": "60300000"
+      },
+      "specFigures": [
+        {
+          "field": "cost",
+          "figure": "60",
+          "scale": 6
+        },
+        {
+          "field": "maxCost",
+          "figure": "60.30",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "Bob's 1,000 at 51 cents cost 510",
+      "source": "section 12.4",
+      "function": "claimAmounts",
+      "input": {
+        "shares": "1000000000",
+        "price": "510000",
+        "slippageBps": "50"
+      },
+      "expected": {
+        "cost": "510000000",
+        "proceeds": "510000000",
+        "maxCost": "512550000"
+      },
+      "specFigures": [
+        {
+          "field": "cost",
+          "figure": "510",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "cost rounds up and proceeds round down",
+      "source": "section 8.4, rounding",
+      "function": "claimAmounts",
+      "input": {
+        "shares": "1",
+        "price": "60000",
+        "slippageBps": "50"
+      },
+      "expected": {
+        "cost": "1",
+        "proceeds": "0",
+        "maxCost": "1"
+      }
+    },
+    {
+      "name": "binds stop 5 minutes before expiry",
+      "source": "section 8.9",
+      "function": "tradingCutoffRefusal",
+      "input": {
+        "now": "1798674900",
+        "expiresAt": "1798675200"
+      },
+      "expected": {
+        "refusal": "TradingCutoff"
+      }
+    },
+    {
+      "name": "one second earlier they still trade",
+      "source": "section 8.9",
+      "function": "tradingCutoffRefusal",
+      "input": {
+        "now": "1798674899",
+        "expiresAt": "1798675200"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "expiry 15 minutes after creation",
+      "source": "section 8.9",
+      "function": "binaryExpiryRefusal",
+      "input": {
+        "createdAt": "1798674300",
+        "expiresAt": "1798675200"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "expiry under 15 minutes after creation",
+      "source": "section 8.9",
+      "function": "binaryExpiryRefusal",
+      "input": {
+        "createdAt": "1798674301",
+        "expiresAt": "1798675200"
+      },
+      "expected": {
+        "refusal": "ExpiryTooSoon"
+      }
+    }
+  ]
+}

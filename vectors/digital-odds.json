@@ -1,0 +1,424 @@
+{
+  "module": "digital-odds",
+  "description": "Sections 8.2 and 8.3 and the integer algorithms of units.ts. Values at 1e18 unless noted: sqrt is floor and ceil of an integer; sqrtScaled of a 1e18 value; ln and expNeg (e^−x); normalDensity φ and normalCdf N. d2 takes the price and strike as Pyth mantissas (exponent −8), σ annualized at 1e18 and seconds to expiry (years of 365 days), and returns d2 and the four fair odds. volatilityUpdateAllowed checks the feed bounds, 20% per update and 50% from 24 hours earlier.",
+  "cases": [
+    {
+      "name": "sqrt of a perfect square",
+      "source": "units.ts",
+      "function": "sqrt",
+      "input": {
+        "n": "152415787532388367504942236884722755800955129"
+      },
+      "expected": {
+        "floor": "12345678901234567890123",
+        "ceil": "12345678901234567890123"
+      }
+    },
+    {
+      "name": "sqrt of a non-square",
+      "source": "units.ts",
+      "function": "sqrt",
+      "input": {
+        "n": "99000000000000000000000000000000000000"
+      },
+      "expected": {
+        "floor": "9949874371066199547",
+        "ceil": "9949874371066199548"
+      }
+    },
+    {
+      "name": "sqrt of 0.0196 is 0.14",
+      "source": "section 8.8",
+      "function": "sqrtScaled",
+      "input": {
+        "x": "19600000000000000"
+      },
+      "expected": {
+        "floor": "140000000000000000",
+        "ceil": "140000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "floor",
+          "figure": "0.14",
+          "scale": 18
+        }
+      ]
+    },
+    {
+      "name": "sqrt of 0.0475",
+      "source": "section 8.8",
+      "function": "sqrtScaled",
+      "input": {
+        "x": "47500000000000000"
+      },
+      "expected": {
+        "floor": "217944947177033677",
+        "ceil": "217944947177033678"
+      }
+    },
+    {
+      "name": "ln 1 = 0",
+      "source": "units.ts",
+      "function": "ln",
+      "input": {
+        "x": "1000000000000000000"
+      },
+      "expected": {
+        "value": "0"
+      }
+    },
+    {
+      "name": "ln 2",
+      "source": "units.ts",
+      "function": "ln",
+      "input": {
+        "x": "2000000000000000000"
+      },
+      "expected": {
+        "value": "693147180559945309"
+      }
+    },
+    {
+      "name": "ln of 150 / 140",
+      "source": "units.ts",
+      "function": "ln",
+      "input": {
+        "x": "1071428571428571428"
+      },
+      "expected": {
+        "value": "68992871486951444"
+      }
+    },
+    {
+      "name": "ln 0.5",
+      "source": "units.ts",
+      "function": "ln",
+      "input": {
+        "x": "500000000000000000"
+      },
+      "expected": {
+        "value": "-693147180559945309"
+      }
+    },
+    {
+      "name": "ln 1e-6",
+      "source": "units.ts",
+      "function": "ln",
+      "input": {
+        "x": "1000000000000"
+      },
+      "expected": {
+        "value": "-13815510557964274100"
+      }
+    },
+    {
+      "name": "expNeg 0 = 1",
+      "source": "units.ts",
+      "function": "expNeg",
+      "input": {
+        "x": "0"
+      },
+      "expected": {
+        "value": "1000000000000000000"
+      }
+    },
+    {
+      "name": "expNeg 1",
+      "source": "units.ts",
+      "function": "expNeg",
+      "input": {
+        "x": "1000000000000000000"
+      },
+      "expected": {
+        "value": "367879441171442320"
+      }
+    },
+    {
+      "name": "expNeg 0.125",
+      "source": "units.ts",
+      "function": "expNeg",
+      "input": {
+        "x": "125000000000000000"
+      },
+      "expected": {
+        "value": "882496902584595403"
+      }
+    },
+    {
+      "name": "expNeg 20",
+      "source": "units.ts",
+      "function": "expNeg",
+      "input": {
+        "x": "20000000000000000000"
+      },
+      "expected": {
+        "value": "2061153622"
+      }
+    },
+    {
+      "name": "expNeg 42 is below resolution",
+      "source": "units.ts",
+      "function": "expNeg",
+      "input": {
+        "x": "42000000000000000000"
+      },
+      "expected": {
+        "value": "0"
+      }
+    },
+    {
+      "name": "phi(0) = 1 / sqrt(2 pi)",
+      "source": "section 8.4",
+      "function": "normalDensity",
+      "input": {
+        "x": "0"
+      },
+      "expected": {
+        "value": "398942280401432677"
+      }
+    },
+    {
+      "name": "phi(1.5)",
+      "source": "units.ts",
+      "function": "normalDensity",
+      "input": {
+        "x": "1500000000000000000"
+      },
+      "expected": {
+        "value": "129517595665891726"
+      }
+    },
+    {
+      "name": "phi(-1.5) = phi(1.5)",
+      "source": "units.ts",
+      "function": "normalDensity",
+      "input": {
+        "x": "-1500000000000000000"
+      },
+      "expected": {
+        "value": "129517595665891726"
+      }
+    },
+    {
+      "name": "N(0) = 0.5",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "0"
+      },
+      "expected": {
+        "value": "500000000000000000"
+      }
+    },
+    {
+      "name": "N(1)",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "1000000000000000000"
+      },
+      "expected": {
+        "value": "841344746068542942"
+      }
+    },
+    {
+      "name": "N(-1)",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "-1000000000000000000"
+      },
+      "expected": {
+        "value": "158655253931457058"
+      }
+    },
+    {
+      "name": "N(1.96)",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "1960000000000000000"
+      },
+      "expected": {
+        "value": "975002104851779554"
+      }
+    },
+    {
+      "name": "N(3), the end of the series",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "3000000000000000000"
+      },
+      "expected": {
+        "value": "998650101968369773"
+      }
+    },
+    {
+      "name": "N(-3.5), the continued fraction",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "-3500000000000000000"
+      },
+      "expected": {
+        "value": "232629079035525"
+      }
+    },
+    {
+      "name": "N(-6)",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "-6000000000000000000"
+      },
+      "expected": {
+        "value": "986587644"
+      }
+    },
+    {
+      "name": "N(9) = 1",
+      "source": "units.ts",
+      "function": "normalCdf",
+      "input": {
+        "x": "9000000000000000000"
+      },
+      "expected": {
+        "value": "1000000000000000000"
+      }
+    },
+    {
+      "name": "SOL at the strike, 1 hour, 80% volatility",
+      "source": "section 8.2",
+      "function": "d2",
+      "input": {
+        "price": "15000000000",
+        "strike": "15000000000",
+        "volatility": "800000000000000000",
+        "secondsToExpiry": "3600"
+      },
+      "expected": {
+        "d2": "-4273738431706788",
+        "aboveYes": "498295030234383946",
+        "aboveNo": "501704969765616054",
+        "belowYes": "501704969765616054",
+        "belowNo": "498295030234383946"
+      }
+    },
+    {
+      "name": "SOL at $140, above $150 in 1 day, 80% volatility",
+      "source": "section 8.2",
+      "function": "d2",
+      "input": {
+        "price": "14000000000",
+        "strike": "15000000000",
+        "volatility": "800000000000000000",
+        "secondsToExpiry": "86400"
+      },
+      "expected": {
+        "d2": "-1668570655644716816",
+        "aboveYes": "47601249211805601",
+        "aboveNo": "952398750788194399",
+        "belowYes": "952398750788194399",
+        "belowNo": "47601249211805601"
+      }
+    },
+    {
+      "name": "SOL at $152, above $150 in 15 minutes, 120% volatility",
+      "source": "section 8.2",
+      "function": "d2",
+      "input": {
+        "price": "15200000000",
+        "strike": "15000000000",
+        "volatility": "1200000000000000000",
+        "secondsToExpiry": "900"
+      },
+      "expected": {
+        "d2": "2062936859011805941",
+        "aboveYes": "980440686210647748",
+        "aboveNo": "19559313789352252",
+        "belowYes": "19559313789352252",
+        "belowNo": "980440686210647748"
+      }
+    },
+    {
+      "name": "a far strike: SOL at $100, above $150 in 1 hour, 50% volatility, odds at the resolution limit",
+      "source": "section 8.2",
+      "function": "d2",
+      "input": {
+        "price": "10000000000",
+        "strike": "15000000000",
+        "volatility": "500000000000000000",
+        "secondsToExpiry": "3600"
+      },
+      "expected": {
+        "d2": "-75901580593946330934",
+        "aboveYes": "0",
+        "aboveNo": "1000000000000000000",
+        "belowYes": "1000000000000000000",
+        "belowNo": "0"
+      }
+    },
+    {
+      "name": "a 20% step up in volatility is allowed",
+      "source": "section 8.3",
+      "function": "volatilityUpdateAllowed",
+      "input": {
+        "next": "960000000000000000",
+        "previous": "800000000000000000",
+        "dayAgo": "800000000000000000",
+        "lowest": "500000000000000000",
+        "highest": "2000000000000000000"
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "more than 20% in one update is not",
+      "source": "section 8.3",
+      "function": "volatilityUpdateAllowed",
+      "input": {
+        "next": "960000000000000001",
+        "previous": "800000000000000000",
+        "dayAgo": "800000000000000000",
+        "lowest": "500000000000000000",
+        "highest": "2000000000000000000"
+      },
+      "expected": {
+        "allowed": false
+      }
+    },
+    {
+      "name": "more than 50% from 24 hours earlier is not",
+      "source": "section 8.3",
+      "function": "volatilityUpdateAllowed",
+      "input": {
+        "next": "1250000000000000000",
+        "previous": "1100000000000000000",
+        "dayAgo": "800000000000000000",
+        "lowest": "500000000000000000",
+        "highest": "2000000000000000000"
+      },
+      "expected": {
+        "allowed": false
+      }
+    },
+    {
+      "name": "outside the feed's bounds is not",
+      "source": "section 8.3",
+      "function": "volatilityUpdateAllowed",
+      "input": {
+        "next": "450000000000000000",
+        "previous": "500000000000000000",
+        "dayAgo": "500000000000000000",
+        "lowest": "500000000000000000",
+        "highest": "2000000000000000000"
+      },
+      "expected": {
+        "allowed": false
+      }
+    }
+  ]
+}

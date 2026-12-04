@@ -1,0 +1,624 @@
+{
+  "module": "fees",
+  "description": "Section 12.2 and 13. tradingFee: fee = ceil(base × feeBps × multiplier ÷ (10,000 × 1e18)); base and fee in USDC base units, multiplier the flow fee multiplier at 1e18 (1e18 when absent). backersCut: min(90%, 1.25 ÷ (1 + ratio)) rounded down, 0 on starting capacity; ratio and cuts at 1e18. feeReserveLimit: weighted ratio Σ(capacity × ratio) ÷ Σ capacity (fallback ratio when nothing is used) and limit 5% × backing × weighted ratio, both rounded down. blendedCut: min(90%, 1.25 × backing used ÷ capacity used), backing used per cover rounded up. splitFees: protocol 10%, fee reserve 10% up to its room, remainder split by the cut, every residue to LPs. All integers are decimal strings.",
+  "cases": [
+    {
+      "name": "SolPerps opening fee, Calder 0.06% of 2,500",
+      "source": "section 21.1",
+      "function": "tradingFee",
+      "input": {
+        "base": "2500000000",
+        "feeBps": "6"
+      },
+      "expected": {
+        "fee": "1500000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "1.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "SolPerps opening fee, app 0.05% of 2,500",
+      "source": "section 21.1",
+      "function": "tradingFee",
+      "input": {
+        "base": "2500000000",
+        "feeBps": "5"
+      },
+      "expected": {
+        "fee": "1250000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "1.25",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "renewal fee, Calder 0.06% of 3,500",
+      "source": "section 21.1 path F",
+      "function": "tradingFee",
+      "input": {
+        "base": "3500000000",
+        "feeBps": "6"
+      },
+      "expected": {
+        "fee": "2100000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "2.10",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "renewal fee, app 0.05% of 3,500",
+      "source": "section 21.1 path F",
+      "function": "tradingFee",
+      "input": {
+        "base": "3500000000",
+        "feeBps": "5"
+      },
+      "expected": {
+        "fee": "1750000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "1.75",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "one month of Calder fees, 0.06% × 2 sides × 2,000,000",
+      "source": "section 21.3",
+      "function": "tradingFee",
+      "input": {
+        "base": "4000000000000",
+        "feeBps": "6"
+      },
+      "expected": {
+        "fee": "2400000000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "2400",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "one month of app fees, 0.05% × 2 sides × 2,000,000",
+      "source": "section 21.3",
+      "function": "tradingFee",
+      "input": {
+        "base": "4000000000000",
+        "feeBps": "5"
+      },
+      "expected": {
+        "fee": "2000000000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "2000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "event trading fee, 0.5% of a 60 cost",
+      "source": "sections 9.9 and 13",
+      "function": "tradingFee",
+      "input": {
+        "base": "60000000",
+        "feeBps": "50"
+      },
+      "expected": {
+        "fee": "300000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "0.30",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "Tier 1 binary fee on a cost of 0.07 rounds up",
+      "source": "section 13, rounding",
+      "function": "tradingFee",
+      "input": {
+        "base": "70000",
+        "feeBps": "6"
+      },
+      "expected": {
+        "fee": "42"
+      }
+    },
+    {
+      "name": "flow fee adjustment -25% at the low end of the line",
+      "source": "section 11.6",
+      "function": "tradingFee",
+      "input": {
+        "base": "2500000000",
+        "feeBps": "6",
+        "multiplier": "750000000000000000"
+      },
+      "expected": {
+        "fee": "1125000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "1.125",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "flow fee adjustment +50% at the high end of the line",
+      "source": "section 11.6",
+      "function": "tradingFee",
+      "input": {
+        "base": "2500000000",
+        "feeBps": "6",
+        "multiplier": "1500000000000000000"
+      },
+      "expected": {
+        "fee": "2250000"
+      },
+      "specFigures": [
+        {
+          "field": "fee",
+          "figure": "2.25",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "Tier 1 backers' cut 41.7%, LPs 58.3%",
+      "source": "section 12.2 table",
+      "function": "backersCut",
+      "input": {
+        "ratio": "2000000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "backersCut": "416666666666666666",
+        "lpsCut": "583333333333333334"
+      },
+      "specFigures": [
+        {
+          "field": "backersCut",
+          "figure": "41.7",
+          "scale": 16
+        },
+        {
+          "field": "lpsCut",
+          "figure": "58.3",
+          "scale": 16
+        },
+        {
+          "field": "backersCut",
+          "figure": "42",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "Tier 2 backers' cut 62.5%, LPs 37.5%",
+      "source": "section 12.2 table",
+      "function": "backersCut",
+      "input": {
+        "ratio": "1000000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "backersCut": "625000000000000000",
+        "lpsCut": "375000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "backersCut",
+          "figure": "62.5",
+          "scale": 16
+        },
+        {
+          "field": "lpsCut",
+          "figure": "37.5",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "Tier 3 backers' cut 83.3%, LPs 16.7%",
+      "source": "section 12.2 table",
+      "function": "backersCut",
+      "input": {
+        "ratio": "500000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "backersCut": "833333333333333333",
+        "lpsCut": "166666666666666667"
+      },
+      "specFigures": [
+        {
+          "field": "backersCut",
+          "figure": "83.3",
+          "scale": 16
+        },
+        {
+          "field": "lpsCut",
+          "figure": "16.7",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "event app at the 0.5x flow multiplier is capped at 90%",
+      "source": "section 12.2, the 90% cap",
+      "function": "backersCut",
+      "input": {
+        "ratio": "250000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "backersCut": "900000000000000000",
+        "lpsCut": "100000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "backersCut",
+          "figure": "90",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "app on starting capacity has no backers' cut",
+      "source": "section 11.2",
+      "function": "backersCut",
+      "input": {
+        "ratio": "2000000000000000000",
+        "startingCapacity": true
+      },
+      "expected": {
+        "backersCut": "0",
+        "lpsCut": "1000000000000000000"
+      }
+    },
+    {
+      "name": "fee reserve limit 325 for 90% Tier 3 and 10% Tier 1",
+      "source": "section 12.2",
+      "function": "feeReserveLimit",
+      "input": {
+        "backing": "10000000000",
+        "uses": [
+          {
+            "capacity": "9000000000",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "1000000000",
+            "ratio": "2000000000000000000"
+          }
+        ],
+        "fallbackRatio": "2000000000000000000"
+      },
+      "expected": {
+        "weightedRatio": "650000000000000000",
+        "limit": "325000000"
+      },
+      "specFigures": [
+        {
+          "field": "weightedRatio",
+          "figure": "0.65",
+          "scale": 18
+        },
+        {
+          "field": "limit",
+          "figure": "325",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "SolPerps fee reserve limit 1,000",
+      "source": "sections 12.2 and 21.3",
+      "function": "feeReserveLimit",
+      "input": {
+        "backing": "10000000000",
+        "uses": [
+          {
+            "capacity": "1250000000",
+            "ratio": "2000000000000000000"
+          }
+        ],
+        "fallbackRatio": "2000000000000000000"
+      },
+      "expected": {
+        "weightedRatio": "2000000000000000000",
+        "limit": "1000000000"
+      },
+      "specFigures": [
+        {
+          "field": "limit",
+          "figure": "1000",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "no capacity used falls back to the earning market's ratio",
+      "source": "section 12.2",
+      "function": "feeReserveLimit",
+      "input": {
+        "backing": "10000000000",
+        "uses": [],
+        "fallbackRatio": "500000000000000000"
+      },
+      "expected": {
+        "weightedRatio": "500000000000000000",
+        "limit": "250000000"
+      },
+      "specFigures": [
+        {
+          "field": "limit",
+          "figure": "250",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "blended cut of a Tier 1 app equals the Tier 1 cut",
+      "source": "sections 12.2 and 21.1 path B",
+      "function": "blendedCut",
+      "input": {
+        "uses": [
+          {
+            "capacity": "1250000000",
+            "ratio": "2000000000000000000"
+          }
+        ],
+        "fallbackRatio": "2000000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "cut": "416666667000000000"
+      },
+      "specFigures": [
+        {
+          "field": "cut",
+          "figure": "41.7",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "blended cut of an event-only app is 83.3%",
+      "source": "section 12.2",
+      "function": "blendedCut",
+      "input": {
+        "uses": [
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          },
+          {
+            "capacity": "675747771",
+            "ratio": "500000000000000000"
+          }
+        ],
+        "fallbackRatio": "500000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "cut": "833333333333333333"
+      },
+      "specFigures": [
+        {
+          "field": "cut",
+          "figure": "83.3",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "blended cut of a Tier 1 and event mix falls in between",
+      "source": "section 12.2",
+      "function": "blendedCut",
+      "input": {
+        "uses": [
+          {
+            "capacity": "3000000000",
+            "ratio": "2000000000000000000"
+          },
+          {
+            "capacity": "1500000000",
+            "ratio": "500000000000000000"
+          }
+        ],
+        "fallbackRatio": "2000000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "cut": "555555555555555555"
+      }
+    },
+    {
+      "name": "covers with no capacity split by the tier cut where the result arose",
+      "source": "section 12.2",
+      "function": "blendedCut",
+      "input": {
+        "uses": [
+          {
+            "capacity": "0",
+            "ratio": "500000000000000000"
+          }
+        ],
+        "fallbackRatio": "500000000000000000",
+        "startingCapacity": false
+      },
+      "expected": {
+        "cut": "833333333333333333"
+      },
+      "specFigures": [
+        {
+          "field": "cut",
+          "figure": "83.3",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "blended cut on starting capacity is 0",
+      "source": "sections 11.2 and 12.2",
+      "function": "blendedCut",
+      "input": {
+        "uses": [
+          {
+            "capacity": "500000000",
+            "ratio": "2000000000000000000"
+          }
+        ],
+        "fallbackRatio": "2000000000000000000",
+        "startingCapacity": true
+      },
+      "expected": {
+        "cut": "0"
+      }
+    },
+    {
+      "name": "one month of fees split at the exact Tier 1 cut",
+      "source": "section 21.3",
+      "function": "splitFees",
+      "input": {
+        "fees": "3000000000",
+        "feeReserveHeld": "0",
+        "limit": "1000000000",
+        "cut": "416666666666666666"
+      },
+      "expected": {
+        "protocol": "300000000",
+        "feeReserve": "300000000",
+        "backers": "999999999",
+        "lps": "1400000001"
+      },
+      "specFigures": [
+        {
+          "field": "protocol",
+          "figure": "300",
+          "scale": 6
+        },
+        {
+          "field": "feeReserve",
+          "figure": "300",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "one month of fees split at the 42% the worked example rounds Tier 1 to",
+      "source": "section 21.3",
+      "function": "splitFees",
+      "input": {
+        "fees": "3000000000",
+        "feeReserveHeld": "0",
+        "limit": "1000000000",
+        "cut": "420000000000000000"
+      },
+      "expected": {
+        "protocol": "300000000",
+        "feeReserve": "300000000",
+        "backers": "1008000000",
+        "lps": "1392000000"
+      },
+      "specFigures": [
+        {
+          "field": "protocol",
+          "figure": "300",
+          "scale": 6
+        },
+        {
+          "field": "feeReserve",
+          "figure": "300",
+          "scale": 6
+        },
+        {
+          "field": "backers",
+          "figure": "1008",
+          "scale": 6
+        },
+        {
+          "field": "lps",
+          "figure": "1392",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a full fee reserve's 10% joins the remainder",
+      "source": "section 12.2",
+      "function": "splitFees",
+      "input": {
+        "fees": "3000000000",
+        "feeReserveHeld": "1000000000",
+        "limit": "1000000000",
+        "cut": "500000000000000000"
+      },
+      "expected": {
+        "protocol": "300000000",
+        "feeReserve": "0",
+        "backers": "1350000000",
+        "lps": "1350000000"
+      }
+    },
+    {
+      "name": "the fee reserve takes only its remaining room",
+      "source": "section 12.2",
+      "function": "splitFees",
+      "input": {
+        "fees": "3000000000",
+        "feeReserveHeld": "900000000",
+        "limit": "1000000000",
+        "cut": "500000000000000000"
+      },
+      "expected": {
+        "protocol": "300000000",
+        "feeReserve": "100000000",
+        "backers": "1300000000",
+        "lps": "1300000000"
+      }
+    },
+    {
+      "name": "starting capacity app: the remainder after the protocol goes to LPs",
+      "source": "section 11.2",
+      "function": "splitFees",
+      "input": {
+        "fees": "100000000",
+        "feeReserveHeld": "0",
+        "limit": "0",
+        "cut": "0"
+      },
+      "expected": {
+        "protocol": "10000000",
+        "feeReserve": "0",
+        "backers": "0",
+        "lps": "90000000"
+      }
+    }
+  ]
+}

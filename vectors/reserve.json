@@ -1,0 +1,1000 @@
+{
+  "module": "reserve",
+  "description": "Sections 7.1 to 7.4 on SOL-USD (Pyth exponent −8). Sizes, collateral, reserves, PnL and fees in USDC base units; prices as Pyth mantissas; max moves and margins in basis points; quantity = floor(size × 1e18 ÷ entry). reserveOf: ceil(size × max move). capPrice: long ceil(entry × (1 + max move)), short floor(entry × (1 − max move)). maxMoveLimitBps: min(10 × typical daily move rounded down to a whole percent, 100%). pnl: floor(quantity × move ÷ 1e18), at most the reserve. liquidationPrice: entry ∓ floor((collateral − borrow − ceil(margin × size)) × 1e18 ÷ quantity). settlePosition and liquidate take borrow fees, then PnL, then Calder's and the app's closing fees, then the reward, each capped by what is left.",
+  "cases": [
+    {
+      "name": "2,500 at 50% max move reserves 1,250",
+      "source": "section 21.1",
+      "function": "reserveOf",
+      "input": {
+        "size": "2500000000",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "reserve": "1250000000"
+      },
+      "specFigures": [
+        {
+          "field": "reserve",
+          "figure": "1250",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "renewed 3,500 at 50% reserves 1,750",
+      "source": "section 21.1 path F",
+      "function": "reserveOf",
+      "input": {
+        "size": "3500000000",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "reserve": "1750000000"
+      },
+      "specFigures": [
+        {
+          "field": "reserve",
+          "figure": "1750",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "reserve rounds up",
+      "source": "section 7.2, rounding",
+      "function": "reserveOf",
+      "input": {
+        "size": "3",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "reserve": "2"
+      }
+    },
+    {
+      "name": "long at $100 with 50% max move caps at $150",
+      "source": "section 21.1",
+      "function": "capPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "10000000000",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "capPrice": "15000000000"
+      },
+      "specFigures": [
+        {
+          "field": "capPrice",
+          "figure": "150",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "short at $200 with 50% max move caps at $100",
+      "source": "section 11.5",
+      "function": "capPrice",
+      "input": {
+        "side": "short",
+        "entryPrice": "20000000000",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "capPrice": "10000000000"
+      },
+      "specFigures": [
+        {
+          "field": "capPrice",
+          "figure": "100",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "long at $105 caps at $157.50",
+      "source": "section 11.5",
+      "function": "capPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "10500000000",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "capPrice": "15750000000"
+      },
+      "specFigures": [
+        {
+          "field": "capPrice",
+          "figure": "157.50",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "short at $100 caps at $50",
+      "source": "section 21.1 path E",
+      "function": "capPrice",
+      "input": {
+        "side": "short",
+        "entryPrice": "10000000000",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "capPrice": "5000000000"
+      },
+      "specFigures": [
+        {
+          "field": "capPrice",
+          "figure": "50",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "renewed long at $140 caps at $210",
+      "source": "section 21.1 path F",
+      "function": "capPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "14000000000",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "capPrice": "21000000000"
+      },
+      "specFigures": [
+        {
+          "field": "capPrice",
+          "figure": "210",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "a short at 100% max move caps at zero",
+      "source": "section 7.2",
+      "function": "capPrice",
+      "input": {
+        "side": "short",
+        "entryPrice": "10000000000",
+        "maxMoveBps": "10000"
+      },
+      "expected": {
+        "capPrice": "0"
+      }
+    },
+    {
+      "name": "long cap price rounds up",
+      "source": "section 7.2, rounding",
+      "function": "capPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "3",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "capPrice": "5"
+      }
+    },
+    {
+      "name": "short cap price rounds down",
+      "source": "section 7.2, rounding",
+      "function": "capPrice",
+      "input": {
+        "side": "short",
+        "entryPrice": "3",
+        "maxMoveBps": "5000"
+      },
+      "expected": {
+        "capPrice": "1"
+      }
+    },
+    {
+      "name": "SOL, 5% typical daily move: 50% limit",
+      "source": "section 7.2 table",
+      "function": "maxMoveLimitBps",
+      "input": {
+        "typicalDailyMoveBps": "500"
+      },
+      "expected": {
+        "limitBps": "5000"
+      },
+      "specFigures": [
+        {
+          "field": "limitBps",
+          "figure": "5000",
+          "scale": 0
+        }
+      ]
+    },
+    {
+      "name": "BTC, 3%: 30%",
+      "source": "section 7.2 table",
+      "function": "maxMoveLimitBps",
+      "input": {
+        "typicalDailyMoveBps": "300"
+      },
+      "expected": {
+        "limitBps": "3000"
+      },
+      "specFigures": [
+        {
+          "field": "limitBps",
+          "figure": "3000",
+          "scale": 0
+        }
+      ]
+    },
+    {
+      "name": "gold, 1.5%: 15%",
+      "source": "section 7.2 table",
+      "function": "maxMoveLimitBps",
+      "input": {
+        "typicalDailyMoveBps": "150"
+      },
+      "expected": {
+        "limitBps": "1500"
+      },
+      "specFigures": [
+        {
+          "field": "limitBps",
+          "figure": "1500",
+          "scale": 0
+        }
+      ]
+    },
+    {
+      "name": "EUR/USD, 0.5%: 5%",
+      "source": "section 7.2 table",
+      "function": "maxMoveLimitBps",
+      "input": {
+        "typicalDailyMoveBps": "50"
+      },
+      "expected": {
+        "limitBps": "500"
+      },
+      "specFigures": [
+        {
+          "field": "limitBps",
+          "figure": "500",
+          "scale": 0
+        }
+      ]
+    },
+    {
+      "name": "4.37% rounds down to a 43% limit",
+      "source": "section 24.4, rounding rule",
+      "function": "maxMoveLimitBps",
+      "input": {
+        "typicalDailyMoveBps": "437"
+      },
+      "expected": {
+        "limitBps": "4300"
+      }
+    },
+    {
+      "name": "the limit is at most 100%",
+      "source": "section 7.2",
+      "function": "maxMoveLimitBps",
+      "input": {
+        "typicalDailyMoveBps": "1200"
+      },
+      "expected": {
+        "limitBps": "10000"
+      }
+    },
+    {
+      "name": "a 25% weekly change of the typical daily move is allowed",
+      "source": "section 7.2",
+      "function": "typicalDailyMoveUpdateAllowed",
+      "input": {
+        "previousBps": "400",
+        "nextBps": "500"
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "name": "more than 25% is not",
+      "source": "section 7.2",
+      "function": "typicalDailyMoveUpdateAllowed",
+      "input": {
+        "previousBps": "400",
+        "nextBps": "501"
+      },
+      "expected": {
+        "allowed": false
+      }
+    },
+    {
+      "name": "max move above the feed's limit",
+      "source": "section 6.5",
+      "function": "perpMarketRefusal",
+      "input": {
+        "maxMoveBps": "5100",
+        "limitBps": "5000",
+        "maxLeverage": "10",
+        "tier": 1
+      },
+      "expected": {
+        "refusal": "MaxMoveTooHigh"
+      }
+    },
+    {
+      "name": "leverage above the tier's",
+      "source": "section 6.5",
+      "function": "perpMarketRefusal",
+      "input": {
+        "maxMoveBps": "5000",
+        "limitBps": "5000",
+        "maxLeverage": "11",
+        "tier": 2
+      },
+      "expected": {
+        "refusal": "LeverageTooHigh"
+      }
+    },
+    {
+      "name": "SolPerps' market is accepted",
+      "source": "section 21.1",
+      "function": "perpMarketRefusal",
+      "input": {
+        "maxMoveBps": "5000",
+        "limitBps": "5000",
+        "maxLeverage": "10",
+        "tier": 1
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "500 at 5x binds",
+      "source": "section 21.1",
+      "function": "perpBindRefusal",
+      "input": {
+        "size": "2500000000",
+        "collateral": "500000000",
+        "maxLeverage": "10"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "collateral below 10 USDC",
+      "source": "section 7.2",
+      "function": "perpBindRefusal",
+      "input": {
+        "size": "50000000",
+        "collateral": "9999999",
+        "maxLeverage": "10"
+      },
+      "expected": {
+        "refusal": "BelowMinCollateral"
+      }
+    },
+    {
+      "name": "leverage above the market's max",
+      "source": "section 7.2",
+      "function": "perpBindRefusal",
+      "input": {
+        "size": "5000000001",
+        "collateral": "500000000",
+        "maxLeverage": "10"
+      },
+      "expected": {
+        "refusal": "LeverageTooHigh"
+      }
+    },
+    {
+      "name": "path A: SOL to $110, profit 250",
+      "source": "section 21.1 path A",
+      "function": "pnl",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "exitPrice": "11000000000",
+        "reserve": "1250000000"
+      },
+      "expected": {
+        "quantity": "250000000000000000",
+        "pnl": "250000000"
+      },
+      "specFigures": [
+        {
+          "field": "pnl",
+          "figure": "250",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path B: SOL to $92, loss 200",
+      "source": "section 21.1 path B",
+      "function": "pnl",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "exitPrice": "9200000000",
+        "reserve": "1250000000"
+      },
+      "expected": {
+        "quantity": "250000000000000000",
+        "pnl": "-200000000"
+      },
+      "specFigures": [
+        {
+          "field": "pnl",
+          "figure": "-200",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path C: SOL to $82.50, loss 437.50",
+      "source": "section 21.1 path C",
+      "function": "pnl",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "exitPrice": "8250000000",
+        "reserve": "1250000000"
+      },
+      "expected": {
+        "quantity": "250000000000000000",
+        "pnl": "-437500000"
+      },
+      "specFigures": [
+        {
+          "field": "pnl",
+          "figure": "-437.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path D: past the cap the profit is still the reserve",
+      "source": "section 21.1 path D",
+      "function": "pnl",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "exitPrice": "16000000000",
+        "reserve": "1250000000"
+      },
+      "expected": {
+        "quantity": "250000000000000000",
+        "pnl": "1250000000"
+      },
+      "specFigures": [
+        {
+          "field": "pnl",
+          "figure": "1250",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path E: Orbit's short wins 625 at $75",
+      "source": "section 21.1 path E",
+      "function": "pnl",
+      "input": {
+        "side": "short",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "exitPrice": "7500000000",
+        "reserve": "1250000000"
+      },
+      "expected": {
+        "quantity": "250000000000000000",
+        "pnl": "625000000"
+      },
+      "specFigures": [
+        {
+          "field": "pnl",
+          "figure": "625",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path E: the SolPerps long loses 625 at $75",
+      "source": "section 21.1 path E",
+      "function": "pnl",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "exitPrice": "7500000000",
+        "reserve": "1250000000"
+      },
+      "expected": {
+        "quantity": "250000000000000000",
+        "pnl": "-625000000"
+      },
+      "specFigures": [
+        {
+          "field": "pnl",
+          "figure": "-625",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "a loss rounds away from zero",
+      "source": "section 7.1, rounding",
+      "function": "pnl",
+      "input": {
+        "side": "long",
+        "size": "7",
+        "entryPrice": "3",
+        "exitPrice": "2",
+        "reserve": "7"
+      },
+      "expected": {
+        "quantity": "2333333333333333333",
+        "pnl": "-3"
+      }
+    },
+    {
+      "name": "liquidation price $82.50 at bind",
+      "source": "section 21.1",
+      "function": "liquidationPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "10000000000",
+        "size": "2500000000",
+        "collateral": "500000000",
+        "borrowOwed": "0",
+        "maintenanceMarginBps": "250"
+      },
+      "expected": {
+        "liquidationPrice": "8250000000"
+      },
+      "specFigures": [
+        {
+          "field": "liquidationPrice",
+          "figure": "82.50",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "liquidation price $82.60 with 2.50 of borrow fees owed",
+      "source": "section 21.1 path E",
+      "function": "liquidationPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "10000000000",
+        "size": "2500000000",
+        "collateral": "500000000",
+        "borrowOwed": "2500000",
+        "maintenanceMarginBps": "250"
+      },
+      "expected": {
+        "liquidationPrice": "8260000000"
+      },
+      "specFigures": [
+        {
+          "field": "liquidationPrice",
+          "figure": "82.60",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "after renewal the liquidation price is $115.50",
+      "source": "section 21.1 path F",
+      "function": "liquidationPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "14000000000",
+        "size": "3500000000",
+        "collateral": "700000000",
+        "borrowOwed": "0",
+        "maintenanceMarginBps": "250"
+      },
+      "expected": {
+        "liquidationPrice": "11550000000"
+      },
+      "specFigures": [
+        {
+          "field": "liquidationPrice",
+          "figure": "115.50",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "without the top-up it would be $123.50",
+      "source": "section 21.1 path F",
+      "function": "liquidationPrice",
+      "input": {
+        "side": "long",
+        "entryPrice": "14000000000",
+        "size": "3500000000",
+        "collateral": "500000000",
+        "borrowOwed": "0",
+        "maintenanceMarginBps": "250"
+      },
+      "expected": {
+        "liquidationPrice": "12350000000"
+      },
+      "specFigures": [
+        {
+          "field": "liquidationPrice",
+          "figure": "123.50",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "a short's liquidation price is above entry",
+      "source": "section 7.4",
+      "function": "liquidationPrice",
+      "input": {
+        "side": "short",
+        "entryPrice": "10000000000",
+        "size": "2500000000",
+        "collateral": "500000000",
+        "borrowOwed": "0",
+        "maintenanceMarginBps": "250"
+      },
+      "expected": {
+        "liquidationPrice": "11750000000"
+      },
+      "specFigures": [
+        {
+          "field": "liquidationPrice",
+          "figure": "117.50",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "at $82.50 equity is 62.50, exactly the maintenance margin",
+      "source": "section 21.1",
+      "function": "isLiquidatable",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "closingPrice": "8250000000",
+        "maxMoveBps": "5000",
+        "collateral": "500000000",
+        "borrowOwed": "0",
+        "maintenanceMarginBps": "250"
+      },
+      "expected": {
+        "equity": "62500000",
+        "liquidatable": true
+      },
+      "specFigures": [
+        {
+          "field": "equity",
+          "figure": "62.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "one cent above, the position is safe",
+      "source": "section 7.4",
+      "function": "isLiquidatable",
+      "input": {
+        "side": "long",
+        "size": "2500000000",
+        "entryPrice": "10000000000",
+        "closingPrice": "8251000000",
+        "maxMoveBps": "5000",
+        "collateral": "500000000",
+        "borrowOwed": "0",
+        "maintenanceMarginBps": "250"
+      },
+      "expected": {
+        "equity": "62750000",
+        "liquidatable": false
+      }
+    },
+    {
+      "name": "path A: close at $110 pays 747.25",
+      "source": "section 21.1 path A",
+      "function": "settlePosition",
+      "input": {
+        "collateral": "500000000",
+        "pnl": "250000000",
+        "borrowOwed": "0",
+        "calderFee": "1500000",
+        "appFee": "1250000",
+        "reward": "0"
+      },
+      "expected": {
+        "borrowFeesPaid": "0",
+        "lossCollected": "0",
+        "shortfall": "0",
+        "traderWin": "250000000",
+        "calderFeePaid": "1500000",
+        "appFeePaid": "1250000",
+        "rewardPaid": "0",
+        "toOwner": "747250000"
+      },
+      "specFigures": [
+        {
+          "field": "toOwner",
+          "figure": "747.25",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path B: close at $92 pays 297.25",
+      "source": "section 21.1 path B",
+      "function": "settlePosition",
+      "input": {
+        "collateral": "500000000",
+        "pnl": "-200000000",
+        "borrowOwed": "0",
+        "calderFee": "1500000",
+        "appFee": "1250000",
+        "reward": "0"
+      },
+      "expected": {
+        "borrowFeesPaid": "0",
+        "lossCollected": "200000000",
+        "shortfall": "0",
+        "traderWin": "0",
+        "calderFeePaid": "1500000",
+        "appFeePaid": "1250000",
+        "rewardPaid": "0",
+        "toOwner": "297250000"
+      },
+      "specFigures": [
+        {
+          "field": "toOwner",
+          "figure": "297.25",
+          "scale": 6
+        },
+        {
+          "field": "lossCollected",
+          "figure": "200",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path D: cap close with an illustrative reward of 1 pays 1,746.25",
+      "source": "section 21.1 path D",
+      "function": "settlePosition",
+      "input": {
+        "collateral": "500000000",
+        "pnl": "1250000000",
+        "borrowOwed": "0",
+        "calderFee": "1500000",
+        "appFee": "1250000",
+        "reward": "1000000"
+      },
+      "expected": {
+        "borrowFeesPaid": "0",
+        "lossCollected": "0",
+        "shortfall": "0",
+        "traderWin": "1250000000",
+        "calderFeePaid": "1500000",
+        "appFeePaid": "1250000",
+        "rewardPaid": "1000000",
+        "toOwner": "1746250000"
+      },
+      "specFigures": [
+        {
+          "field": "toOwner",
+          "figure": "1746.25",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "cap close with the proposed 0.25 reward",
+      "source": "sections 7.2 and 13",
+      "function": "settlePosition",
+      "input": {
+        "collateral": "500000000",
+        "pnl": "1250000000",
+        "borrowOwed": "0",
+        "calderFee": "1500000",
+        "appFee": "1250000",
+        "reward": "250000"
+      },
+      "expected": {
+        "borrowFeesPaid": "0",
+        "lossCollected": "0",
+        "shortfall": "0",
+        "traderWin": "1250000000",
+        "calderFeePaid": "1500000",
+        "appFeePaid": "1250000",
+        "rewardPaid": "250000",
+        "toOwner": "1747000000"
+      },
+      "specFigures": [
+        {
+          "field": "toOwner",
+          "figure": "1747",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path C: liquidator 12.50, trader 50",
+      "source": "section 21.1 path C",
+      "function": "liquidate",
+      "input": {
+        "collateral": "500000000",
+        "pnl": "-437500000",
+        "borrowOwed": "0",
+        "size": "2500000000"
+      },
+      "expected": {
+        "borrowFeesPaid": "0",
+        "lossCollected": "437500000",
+        "shortfall": "0",
+        "traderWin": "0",
+        "calderFeePaid": "0",
+        "appFeePaid": "0",
+        "rewardPaid": "12500000",
+        "toOwner": "50000000"
+      },
+      "specFigures": [
+        {
+          "field": "rewardPaid",
+          "figure": "12.50",
+          "scale": 6
+        },
+        {
+          "field": "toOwner",
+          "figure": "50",
+          "scale": 6
+        },
+        {
+          "field": "lossCollected",
+          "figure": "437.50",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "path E: a gap to $75 collects 497.50 and leaves a 127.50 shortfall",
+      "source": "sections 12.5 and 21.1 path E",
+      "function": "liquidate",
+      "input": {
+        "collateral": "500000000",
+        "pnl": "-625000000",
+        "borrowOwed": "2500000",
+        "size": "2500000000"
+      },
+      "expected": {
+        "borrowFeesPaid": "2500000",
+        "lossCollected": "497500000",
+        "shortfall": "127500000",
+        "traderWin": "0",
+        "calderFeePaid": "0",
+        "appFeePaid": "0",
+        "rewardPaid": "0",
+        "toOwner": "0"
+      },
+      "specFigures": [
+        {
+          "field": "borrowFeesPaid",
+          "figure": "2.50",
+          "scale": 6
+        },
+        {
+          "field": "lossCollected",
+          "figure": "497.50",
+          "scale": 6
+        },
+        {
+          "field": "shortfall",
+          "figure": "127.50",
+          "scale": 6
+        },
+        {
+          "field": "rewardPaid",
+          "figure": "0",
+          "scale": 6
+        },
+        {
+          "field": "toOwner",
+          "figure": "0",
+          "scale": 6
+        }
+      ]
+    },
+    {
+      "name": "removing 50 at a 100 loss stays within 10x",
+      "source": "section 7.3",
+      "function": "removeCollateralRefusal",
+      "input": {
+        "size": "2500000000",
+        "collateralAfter": "450000000",
+        "pnl": "-100000000",
+        "borrowOwed": "2500000",
+        "maxLeverage": "10"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "unrealized profit doesn't count toward a removal",
+      "source": "section 7.3",
+      "function": "removeCollateralRefusal",
+      "input": {
+        "size": "2500000000",
+        "collateralAfter": "200000000",
+        "pnl": "400000000",
+        "borrowOwed": "0",
+        "maxLeverage": "10"
+      },
+      "expected": {
+        "refusal": "LeverageTooHigh"
+      }
+    },
+    {
+      "name": "a removal that leaves the denominator at zero",
+      "source": "section 7.3",
+      "function": "removeCollateralRefusal",
+      "input": {
+        "size": "2500000000",
+        "collateralAfter": "300000000",
+        "pnl": "-300000000",
+        "borrowOwed": "0",
+        "maxLeverage": "10"
+      },
+      "expected": {
+        "refusal": "LeverageTooHigh"
+      }
+    },
+    {
+      "name": "a partial close of 1,000 of 2,500 releases 40%",
+      "source": "section 7.3",
+      "function": "closedPortion",
+      "input": {
+        "size": "2500000000",
+        "quantity": "250000000000000000",
+        "collateral": "500000000",
+        "reserve": "1250000000",
+        "closeSize": "1000000000"
+      },
+      "expected": {
+        "size": "1000000000",
+        "quantity": "100000000000000000",
+        "collateral": "200000000",
+        "reserve": "500000000"
+      }
+    },
+    {
+      "name": "a partial close rounds what it releases down",
+      "source": "section 7.3, rounding",
+      "function": "closedPortion",
+      "input": {
+        "size": "3",
+        "quantity": "10",
+        "collateral": "10",
+        "reserve": "2",
+        "closeSize": "1"
+      },
+      "expected": {
+        "size": "1",
+        "quantity": "3",
+        "collateral": "3",
+        "reserve": "0"
+      }
+    }
+  ]
+}

@@ -1,0 +1,298 @@
+{
+  "module": "spread",
+  "description": "Sections 7.1 and 8.4. skewSpread: ceil(price × maxSkewSpreadBps × |net after| ÷ (feed net cap × 10,000)) in the feed's precision, 0 when the trade reduces |net|; net sizes signed (longs minus shorts) in USDC base units. feedNetCapRefusal: CapacityExceeded when |net after| is above the cap and not below |net before|. perpPrices: buying pays price + confidence + skew, selling receives price − confidence − skew. exposureSpread: ceil(1¢ × exposure ÷ cap) per share at 1e18, at most 1¢. lagSpread: ceil(φ(d2) × √(2/π) × √(age ÷ time to expiry)) per share at 1e18. Prices on SOL-USD use the Pyth exponent −8.",
+  "cases": [
+    {
+      "name": "Tier 1 skew at half the feed net cap is 5 bps of price",
+      "source": "section 7.1",
+      "function": "skewSpread",
+      "input": {
+        "price": "10000000000",
+        "maxSkewSpreadBps": "10",
+        "netBefore": "40000000000",
+        "netAfter": "50000000000",
+        "feedNetCap": "100000000000"
+      },
+      "expected": {
+        "spread": "5000000"
+      },
+      "specFigures": [
+        {
+          "field": "spread",
+          "figure": "0.05",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "Tier 3 skew at the full feed net cap is 40 bps",
+      "source": "section 7.1",
+      "function": "skewSpread",
+      "input": {
+        "price": "10000000000",
+        "maxSkewSpreadBps": "40",
+        "netBefore": "-5000000000",
+        "netAfter": "-10000000000",
+        "feedNetCap": "10000000000"
+      },
+      "expected": {
+        "spread": "40000000"
+      },
+      "specFigures": [
+        {
+          "field": "spread",
+          "figure": "0.40",
+          "scale": 8
+        }
+      ]
+    },
+    {
+      "name": "a trade that reduces net exposure pays no skew",
+      "source": "section 7.1",
+      "function": "skewSpread",
+      "input": {
+        "price": "10000000000",
+        "maxSkewSpreadBps": "10",
+        "netBefore": "50000000000",
+        "netAfter": "47500000000",
+        "feedNetCap": "100000000000"
+      },
+      "expected": {
+        "spread": "0"
+      }
+    },
+    {
+      "name": "a trade that flips the net to a larger magnitude pays skew",
+      "source": "section 7.1",
+      "function": "skewSpread",
+      "input": {
+        "price": "10000000000",
+        "maxSkewSpreadBps": "10",
+        "netBefore": "10000000000",
+        "netAfter": "-20000000000",
+        "feedNetCap": "100000000000"
+      },
+      "expected": {
+        "spread": "2000000"
+      }
+    },
+    {
+      "name": "skew rounds up",
+      "source": "section 7.1, rounding",
+      "function": "skewSpread",
+      "input": {
+        "price": "333",
+        "maxSkewSpreadBps": "10",
+        "netBefore": "0",
+        "netAfter": "1",
+        "feedNetCap": "3"
+      },
+      "expected": {
+        "spread": "1"
+      }
+    },
+    {
+      "name": "a trade within the feed net cap",
+      "source": "section 7.1",
+      "function": "feedNetCapRefusal",
+      "input": {
+        "netBefore": "90000000000",
+        "netAfter": "100000000000",
+        "feedNetCap": "100000000000"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "a trade past the feed net cap is refused",
+      "source": "section 7.1",
+      "function": "feedNetCapRefusal",
+      "input": {
+        "netBefore": "90000000000",
+        "netAfter": "100000000001",
+        "feedNetCap": "100000000000"
+      },
+      "expected": {
+        "refusal": "CapacityExceeded"
+      }
+    },
+    {
+      "name": "a trade that reduces net exposure above the cap is allowed",
+      "source": "section 7.1",
+      "function": "feedNetCapRefusal",
+      "input": {
+        "netBefore": "120000000000",
+        "netAfter": "110000000000",
+        "feedNetCap": "100000000000"
+      },
+      "expected": {
+        "refusal": null
+      }
+    },
+    {
+      "name": "open and close prices with confidence and skew",
+      "source": "section 7.1",
+      "function": "perpPrices",
+      "input": {
+        "price": "10000000000",
+        "conf": "5000000",
+        "skew": "3000000"
+      },
+      "expected": {
+        "openLong": "10008000000",
+        "openShort": "9992000000",
+        "closeLong": "9992000000",
+        "closeShort": "10008000000"
+      }
+    },
+    {
+      "name": "no exposure, no exposure spread",
+      "source": "section 8.4",
+      "function": "exposureSpread",
+      "input": {
+        "exposure": "0",
+        "cap": "20000000000"
+      },
+      "expected": {
+        "spread": "0"
+      }
+    },
+    {
+      "name": "half the per-feed binary cap gives 0.5 cents",
+      "source": "section 8.4",
+      "function": "exposureSpread",
+      "input": {
+        "exposure": "10000000000",
+        "cap": "20000000000"
+      },
+      "expected": {
+        "spread": "5000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "spread",
+          "figure": "0.5",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "at the cap the exposure spread is 1 cent",
+      "source": "section 8.4",
+      "function": "exposureSpread",
+      "input": {
+        "exposure": "10000000000",
+        "cap": "10000000000"
+      },
+      "expected": {
+        "spread": "10000000000000000"
+      },
+      "specFigures": [
+        {
+          "field": "spread",
+          "figure": "1",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "exposure spread rounds up",
+      "source": "section 8.4, rounding",
+      "function": "exposureSpread",
+      "input": {
+        "exposure": "1",
+        "cap": "3"
+      },
+      "expected": {
+        "spread": "3333333333333334"
+      }
+    },
+    {
+      "name": "lag spread at the strike, 1 hour to expiry: about 1.2 cents",
+      "source": "section 8.4",
+      "function": "lagSpread",
+      "input": {
+        "d2": "0",
+        "maxPriceAgeSeconds": "5",
+        "secondsToExpiry": "3600"
+      },
+      "expected": {
+        "spread": "11862709056952951"
+      },
+      "specFigures": [
+        {
+          "field": "spread",
+          "figure": "1.2",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "lag spread at the strike, 15 minutes to expiry: about 2.4 cents",
+      "source": "section 8.4",
+      "function": "lagSpread",
+      "input": {
+        "d2": "0",
+        "maxPriceAgeSeconds": "5",
+        "secondsToExpiry": "900"
+      },
+      "expected": {
+        "spread": "23725418113905902"
+      },
+      "specFigures": [
+        {
+          "field": "spread",
+          "figure": "2.4",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "lag spread at the strike, 5 minutes to expiry: about 4.1 cents",
+      "source": "section 8.4",
+      "function": "lagSpread",
+      "input": {
+        "d2": "0",
+        "maxPriceAgeSeconds": "5",
+        "secondsToExpiry": "300"
+      },
+      "expected": {
+        "spread": "41093629604099988"
+      },
+      "specFigures": [
+        {
+          "field": "spread",
+          "figure": "4.1",
+          "scale": 16
+        }
+      ]
+    },
+    {
+      "name": "lag spread away from the strike, d2 = 1.5",
+      "source": "section 8.4",
+      "function": "lagSpread",
+      "input": {
+        "d2": "1500000000000000000",
+        "maxPriceAgeSeconds": "5",
+        "secondsToExpiry": "3600"
+      },
+      "expected": {
+        "spread": "3851257764894018"
+      }
+    },
+    {
+      "name": "lag spread is symmetric in d2",
+      "source": "section 8.4",
+      "function": "lagSpread",
+      "input": {
+        "d2": "-1500000000000000000",
+        "maxPriceAgeSeconds": "5",
+        "secondsToExpiry": "3600"
+      },
+      "expected": {
+        "spread": "3851257764894018"
+      }
+    }
+  ]
+}
