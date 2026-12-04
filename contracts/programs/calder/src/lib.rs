@@ -196,6 +196,40 @@ pub mod calder {
         instructions::perps::update::update_position(ctx, settings, approval)
     }
 
+    pub fn bind_binary_claim(
+        ctx: Context<BindBinaryClaim>,
+        order: ClaimOrder,
+        approval: Option<SignerApproval>,
+    ) -> Result<()> {
+        instructions::claims::bind::bind_binary_claim(ctx, order, approval)
+    }
+
+    pub fn bind_event_claim<'info>(
+        ctx: Context<'_, '_, '_, 'info, BindEventClaim<'info>>,
+        order: ClaimOrder,
+        update: SignedUpdate,
+        approval: Option<SignerApproval>,
+    ) -> Result<()> {
+        instructions::claims::bind::bind_event_claim(ctx, order, update, approval)
+    }
+
+    pub fn sell_binary_claim(ctx: Context<SellBinaryClaim>, shares: u64, min_proceeds: u64) -> Result<()> {
+        instructions::claims::sell::sell_binary_claim(ctx, shares, min_proceeds)
+    }
+
+    pub fn sell_event_claim<'info>(
+        ctx: Context<'_, '_, '_, 'info, SellEventClaim<'info>>,
+        shares: u64,
+        min_proceeds: u64,
+        update: SignedUpdate,
+    ) -> Result<()> {
+        instructions::claims::sell::sell_event_claim(ctx, shares, min_proceeds, update)
+    }
+
+    pub fn redeem_claim(ctx: Context<RedeemClaim>) -> Result<()> {
+        instructions::claims::redeem::redeem_claim(ctx)
+    }
+
     pub fn liquidate_position(ctx: Context<LiquidatePosition>) -> Result<()> {
         instructions::keeper::liquidate::liquidate_position(ctx)
     }

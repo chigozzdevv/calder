@@ -163,6 +163,13 @@ impl Vault {
         Ok(add(u128::from(self.positions_worst_case), u128::from(shared_reserve.counted()))?)
     }
 
+    /// LP capital outside every feed's net worst case and the shared reserve: what claim book
+    /// top-ups can move into the shared reserve (section 8.7).
+    pub fn free_capital(&self, shared_reserve: &SharedReserve) -> Result<u128> {
+        let held = add(u128::from(self.positions_worst_case), u128::from(shared_reserve.amount))?;
+        Ok(u128::from(self.lp_capital).saturating_sub(held))
+    }
+
     /// Section 7.5: rolls the borrow index forward at the utilization before the caller's change.
     pub fn roll_borrow_index(&mut self, shared_reserve: &SharedReserve, now: i64) -> Result<()> {
         if now <= self.borrow_rolled_at {

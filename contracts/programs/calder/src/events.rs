@@ -184,6 +184,7 @@ pub struct ClaimBound {
     pub cost: u64,
     pub calder_fee: u64,
     pub app_fee: u64,
+    pub fill: u64,
 }
 
 #[event]
@@ -194,7 +195,9 @@ pub struct ClaimSold {
     pub proceeds: u64,
     pub calder_fee: u64,
     pub app_fee: u64,
+    pub to_owner: u64,
     pub shares_left: u64,
+    pub fill: u64,
 }
 
 #[event]

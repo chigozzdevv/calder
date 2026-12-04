@@ -55,8 +55,9 @@ pub struct BindApproval {
     pub expires_at: i64,
 }
 
-/// A backend-signer app's approval of a renewal, of turning auto-renewal on, or of its own close.
-/// The signed message carries the position's `next_nonce`, so each approval works once.
+/// A backend-signer app's approval of a claim bind, a renewal, turning auto-renewal on, or its own
+/// close: the last second it can be used. A position-bound message carries the position's
+/// `next_nonce`, and a claim bind's its cover's nonce, so each approval works once.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct SignerApproval {
     pub expires_at: i64,

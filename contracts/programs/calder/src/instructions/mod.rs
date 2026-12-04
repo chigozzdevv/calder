@@ -11,6 +11,8 @@ pub mod relayers;
 // next to it, at the crate root.
 pub use admin::{feeds::*, pause::*, protocol::*, timelock::*, venues::*};
 pub use apps::{markets::*, register::*, tags::*, update::*};
+pub use claims::ClaimOrder;
+pub use claims::{bind::*, redeem::*, sell::*};
 pub use keeper::{cap::*, liquidate::*, renew::*};
 pub use perps::{adjust::*, bind::*, close::*, renew::*, update::*};
 pub use perps::{Adjustment, BindApproval, PerpOrder, PositionSettings, SignerApproval};
@@ -25,7 +27,8 @@ use anchor_spl::token::{self, Transfer};
 
 use crate::constants::DOMAIN;
 use crate::errors::CalderError;
-use crate::state::{App, AppAuthorization, Vault};
+use crate::math::relay::{is_valid_update, RelayerUpdate};
+use crate::state::{App, AppAuthorization, EventMarket, Relayer, Vault, Venue};
 
 const ED25519_PROGRAM_ID: Pubkey = pubkey!("Ed25519SigVerify111111111111111111111111111");
 const SIGNATURE_OFFSETS_START: usize = 2;
@@ -119,6 +122,57 @@ pub fn require_app_approval(
         }
     }
     Ok(())
+}
+
+/// The kind of message a relayer signs for an update (section 9.4).
+pub const UPDATE_KIND: &[u8] = b"update";
+
+/// A relayer's signed update for one venue market (sections 9.4 and 19): the venue's registry
+/// name, the venue's market id, the depth-averaged bid and ask for `yes` in USDC per share at
+/// PRICE_SCALE (an empty side signed as a bid of 0 or an ask of 1 USDC), the USDC of orders found
+/// on each side up to the set depth, and the Unix second the venue's book was read. The relayer
+/// signs `signed_message(UPDATE_KIND, &update)`, whose domain prefix names the network.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
+pub struct SignedUpdate {
+    pub venue: String,
+    pub venue_market: String,
+    pub bid: u64,
+    pub ask: u64,
+    pub bid_depth: u64,
+    pub ask_depth: u64,
+    pub read_at: i64,
+}
+
+/// Section 9.4: an update is valid for `market` when it names the market's source, its bid and ask
+/// are in range, and an Ed25519 instruction in this transaction carries its signature by
+/// `relayer`'s key, approved and not suspended (section 17.1). Anything else is SourceStale. The
+/// update's time rules (its age, the forward rule, the move limit and the first price) are applied
+/// by math::relay for trades and marks; markouts check it against their fill instead.
+pub fn verified_update(
+    market: &EventMarket,
+    relayer: &Relayer,
+    instructions: &AccountInfo,
+    update: &SignedUpdate,
+) -> Result<RelayerUpdate> {
+    require!(relayer.valid(), CalderError::SourceStale);
+    require!(
+        update.venue.len() <= Venue::MAX_NAME_LEN && update.venue_market == market.venue_market,
+        CalderError::SourceStale
+    );
+    let (venue, _) = Pubkey::find_program_address(&[Venue::SEED, update.venue.as_bytes()], &crate::ID);
+    require_keys_eq!(venue, market.venue, CalderError::SourceStale);
+    let relayed = RelayerUpdate {
+        bid: update.bid,
+        ask: update.ask,
+        bid_depth: update.bid_depth,
+        ask_depth: update.ask_depth,
+        read_at: update.read_at,
+        key: relayer.key,
+    };
+    require!(is_valid_update(&relayed), CalderError::SourceStale);
+    let message = signed_message(UPDATE_KIND, update)?;
+    require!(ed25519_signed(instructions, &relayer.key, &message), CalderError::SourceStale);
+    Ok(relayed)
 }
 
 /// Reads an account the instruction couldn't type in its accounts struct, checking its owner and,

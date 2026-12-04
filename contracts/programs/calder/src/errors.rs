@@ -60,4 +60,6 @@ pub enum CalderError {
     ChangeNotReady,
     #[msg("The position hasn't reached its liquidation, cap or auto-renewal trigger")]
     NotTriggered,
+    #[msg("The market hasn't settled or been voided yet")]
+    NotSettled,
 }

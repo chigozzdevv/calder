@@ -151,16 +151,16 @@ impl App {
     }
 
     /// Section 12.4: a trading loss the losing traders' margin didn't cover is paid by the app's
-    /// backing, then its fee reserve, then LPs.
-    pub fn book_loss(&mut self, vault: &mut Vault, loss: u128) -> Result<()> {
+    /// backing, then its fee reserve, then LPs. Returns what LPs paid.
+    pub fn book_loss(&mut self, vault: &mut Vault, loss: u128) -> Result<u128> {
         if loss == 0 {
-            return Ok(());
+            return Ok(0);
         }
         let (ledger, paid) = apply_loss(&self.ledger, loss)?;
         self.ledger = ledger;
         vault.lp_capital = sub_u64(vault.lp_capital, paid.lps)?;
         self.refresh_reduce_only();
-        Ok(())
+        Ok(paid.lps)
     }
 
     /// The app address of a program-id app: only that program can sign for it.

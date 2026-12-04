@@ -53,7 +53,7 @@ impl<'a, 'info> Groups<'a, 'info> {
     }
 
     /// The group the group of `key` now belongs to, following `merged_into`.
-    fn root_of(&self, key: GroupKey) -> Result<GroupKey> {
+    pub(crate) fn root_of(&self, key: GroupKey) -> Result<GroupKey> {
         let mut current = key;
         for _ in 0..=self.loaded.len() {
             match self.loaded[self.index(current)?].1.merged_into {
@@ -107,6 +107,10 @@ impl<'a, 'info> Groups<'a, 'info> {
             reserve.refresh()?;
         }
         Ok(target)
+    }
+
+    pub(crate) fn group(&self, key: GroupKey) -> Result<&RiskGroup> {
+        Ok(&self.loaded[self.index(key)?].1)
     }
 
     pub(crate) fn group_mut(&mut self, key: GroupKey) -> Result<&mut RiskGroup> {

@@ -152,6 +152,7 @@ pub fn create_binary_market(ctx: Context<CreateBinaryMarket>, strike: u64, direc
         claims: ClaimTotals::default(),
         risk: ClaimRisk::default(),
         capacity: MarketCapacity::default(),
+        starting_capacity: false,
         mark: Mark::default(),
         fallback: None,
         resolution: None,

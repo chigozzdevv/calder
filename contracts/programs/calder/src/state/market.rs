@@ -126,6 +126,9 @@ pub struct BinaryMarket {
     pub claims: ClaimTotals,
     pub risk: ClaimRisk,
     pub capacity: MarketCapacity,
+    /// Its share of the lock was last counted while its app had never posted backing, so it counts
+    /// against the starting-capacity limits (section 11.2).
+    pub starting_capacity: bool,
     pub mark: Mark,
     pub fallback: Option<FallbackWindow>,
     pub resolution: Option<Resolution>,
