@@ -20,7 +20,8 @@ The design specification is [`calder.md`](calder.md).
 | `packages/sdk` | `@calder/sdk`, for app servers, app frontends, LPs and backers |
 | `packages/keeper` | `@calder/keeper`, the permissionless keeper jobs |
 | `packages/ui` | Front-end pieces shared by the three apps |
-| `server/` | The listing service, Calder's hosted keepers and the relayer, as three entry points of one package |
+| `server/` | Market listings, signed venue quotes, result reporting, and settlement jobs |
+| `indexer/` | Finalized Calder events and indexing checkpoints in MongoDB |
 | `apps/` | `web` (landing page, vault and backing), `demo-perps` (program integration) and `demo-predictions` (backend-signer integration) |
 | `vectors/` | Test vectors that both the program and `packages/core` must pass |
 | `sim/` | Perp and claim scenarios replayed against `packages/core` |
@@ -55,3 +56,34 @@ node --test packages/core/test/*.test.ts
 ```
 
 `packages/core/test/vectors.test.ts` checks every case in `vectors/*.json`, including that each exact value rounds to the figure the specification quotes for it.
+
+## Live venue and trade history
+
+Run `anchor build` from `contracts/` to generate the IDL and TypeScript bindings used by both services. Set `CALDER_RPC_URL` to the Solana RPC for the deployment. `CALDER_IDL_PATH` can override the default `contracts/target/idl/calder.json`.
+
+Inspect a Polymarket market before listing it. This reads the market and its YES order book or verifies its final YES payout.
+
+```sh
+pnpm --filter @calder/server inspect:polymarket <market-id>
+```
+
+Set `CALDER_REVIEWED_MARKETS_FILE` to an operator-reviewed JSON array. Each entry has the market `id`, the `fingerprint` printed by the inspector, an approved on-chain `category`, a safe trading `closesAt` in Unix seconds, and `tags` shared by correlated markets. Set `assetClass` to `crypto`, `metals`, `fx`, or `equities` when it applies. An empty `tags` array uses the shared `unclassified` group. Review the question, source rules, category, close time, and correlation tags before approving a fingerprint.
+
+Set `CALDER_NETWORK` to `mainnet`, `devnet`, or `testnet` to match the program build. For local validators using the default build, use `mainnet` for the signing domain and challenge duration.
+
+| Command | Role and configuration |
+| - | - |
+| `pnpm --filter @calder/server start:listing` | Signs `GET /listings/<id>?app=<address>` using `CALDER_LISTING_KEYPAIR`. Listens on local port 8787 by default. |
+| `pnpm --filter @calder/server start:relayer` | Signs `GET /quotes/<id>` using `CALDER_RELAYER_KEYPAIR`. Listens on local port 8788 by default. Start a second instance on `CALDER_RELAYER_PORT` with a separate approved key to provide the second signature for the market's first mark. |
+| `pnpm --filter @calder/server start:resolver --once` | Checks approved listed markets for final results. `--submit` posts results with `CALDER_RESOLVER_KEYPAIR`. |
+| `pnpm --filter @calder/server start:keeper --once` | Finds unchallenged event markets ready to settle. `--submit` sends settlement transactions with `CALDER_KEEPER_KEYPAIR`. |
+
+Keypair variables point to Solana JSON keypair files. Omit `--once` to poll continuously. The listing and relayer endpoints return the signed fields, the signer address, and the message and signature as base64 for building the transaction's Ed25519 instruction. The current adapter supports Polymarket v1 Yes/No markets.
+
+For trade history, set `CALDER_MONGODB_URI` to a MongoDB replica set, optionally set `CALDER_MONGODB_DB` (defaults to `calder`), and set `CALDER_START_SLOT` to the first Solana slot to index. Use an RPC with transaction history back to that slot. The indexer stores exactly represented amounts as strings, and scopes its event IDs and checkpoints by chain genesis hash and program address.
+
+```sh
+pnpm --filter @calder/indexer start --once
+```
+
+Omit `--once` to keep indexing. To run the MongoDB integration test, set `CALDER_TEST_MONGODB_URI` to a local test replica set.

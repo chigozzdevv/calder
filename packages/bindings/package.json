@@ -1,0 +1,8 @@
+{
+  "name": "@calder/bindings",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": { "@coral-xyz/anchor": "0.31.1" }
+}

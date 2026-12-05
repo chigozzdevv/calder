@@ -1,0 +1,19 @@
+{
+  "name": "@calder/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start:listing": "node src/listing/index.ts",
+    "start:relayer": "node src/relayer/index.ts",
+    "start:resolver": "node src/relayer/resolve.ts",
+    "start:keeper": "node src/keeper/index.ts",
+    "inspect:polymarket": "node src/relayer/venues/inspect.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@calder/bindings": "workspace:*",
+    "@coral-xyz/anchor": "0.31.1",
+    "@solana/web3.js": "1.98.4"
+  }
+}
