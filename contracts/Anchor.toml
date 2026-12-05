@@ -25,4 +25,4 @@ wallet = "~/.config/solana/id.json"
 upgradeable = true
 
 [scripts]
-test = "node --test tests/*.test.ts"
+test = "node --test --test-concurrency=1 tests/*.test.ts"

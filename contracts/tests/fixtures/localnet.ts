@@ -13,6 +13,7 @@ export interface GenesisAccount {
   address: PublicKey;
   owner: PublicKey;
   data: Buffer;
+  lamports?: number;
 }
 
 async function availablePort(): Promise<number> {
@@ -42,26 +43,29 @@ export async function startValidator(
   programId: PublicKey,
   payer: PublicKey,
   accounts: GenesisAccount[],
-): Promise<Connection> {
+) {
   const binary = fileURLToPath(new URL("../../target/deploy/calder.so", import.meta.url));
   await access(binary);
-  const directory = await mkdtemp(join(tmpdir(), "calder-perps-"));
+  const directory = await mkdtemp(join(tmpdir(), "calder-localnet-"));
   const fixtures = join(directory, "accounts");
-  const logPath = join(directory, "validator.log");
+  const ledger = join(directory, "ledger");
+  const logPath = join(directory, "output.log");
   let validator: ChildProcess | undefined;
   let ready = false;
-  t.after(async () => {
+  let stopping: Promise<void> | undefined;
+  const stop = () => stopping ??= (async () => {
     // Let web3.js close its idle signature WebSocket before stopping the validator.
     if (ready) await delay(1_000);
     if (validator) await stopValidator(validator);
     await rm(directory, { recursive: true, force: true });
-  });
+  })();
+  t.after(stop);
 
   await mkdir(fixtures);
-  await Promise.all(accounts.map(({ address, owner, data }) => writeFile(join(fixtures, `${address}.json`), JSON.stringify({
+  await Promise.all(accounts.map(({ address, owner, data, lamports = 10_000_000 }) => writeFile(join(fixtures, `${address}.json`), JSON.stringify({
     pubkey: address.toBase58(),
     account: {
-      lamports: 10_000_000,
+      lamports,
       data: [data.toString("base64"), "base64"],
       owner: owner.toBase58(),
       executable: false,
@@ -77,7 +81,7 @@ export async function startValidator(
   try {
     validator = spawn("solana-test-validator", [
       "--bind-address", "127.0.0.1",
-      "--ledger", join(directory, "ledger"),
+      "--ledger", ledger,
       "--rpc-port", String(rpcPort),
       "--faucet-port", String(faucetPort),
       "--account-dir", fixtures,
@@ -100,12 +104,14 @@ export async function startValidator(
     ]);
     if (slot >= 4 && balance > 0 && program?.executable) {
       ready = true;
-      return connection;
+      return { connection, stop };
     }
     await delay(200);
   }
-  const logs = (await readFile(logPath, "utf8")).trim();
-  throw new Error(`Local validator did not start: ${startupError?.message ?? logs}`, { cause: startupError });
+  const output = (await readFile(logPath, "utf8")).trim();
+  const ledgerLog = await readFile(join(ledger, "validator.log"), "utf8").catch(() => "");
+  const details = startupError?.message || output || ledgerLog.trim().split("\n").slice(-15).join("\n");
+  throw new Error(`Local validator did not start (exit ${validator.exitCode}, signal ${validator.signalCode})\n${details}`, { cause: startupError });
 }
 
 export async function validatorTime(connection: Connection): Promise<bigint> {

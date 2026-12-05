@@ -1,29 +1,23 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { AnchorProvider, BN, BorshAccountsCoder, EventParser, Program, Wallet } from "@coral-xyz/anchor";
+import { EventParser } from "@coral-xyz/anchor";
 import type { IdlEvents } from "@coral-xyz/anchor";
 import {
   createAssociatedTokenAccountInstruction,
   createMintToInstruction,
   getAccount,
   getAssociatedTokenAddressSync,
-  MintLayout,
-  MINT_SIZE,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
-import { Ed25519Program, Keypair, PublicKey, SystemProgram, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction } from "@solana/web3.js";
+import { Keypair, PublicKey, SystemProgram, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction } from "@solana/web3.js";
 import { pnl, reserveOf, tradingFee } from "../../packages/core/src/index.ts";
 import type { Calder } from "../target/types/calder.ts";
-import { startValidator, validatorTime } from "./fixtures/localnet.ts";
+import { amount, bn, hash, localCalder, readCalderIdl, readyChange, signCalderMessage, u64, UPGRADEABLE_LOADER, USDC, usdcAccount, USDC_MINT } from "./fixtures/calder.ts";
+import { validatorTime } from "./fixtures/localnet.ts";
 import type { GenesisAccount } from "./fixtures/localnet.ts";
 
-const USDC_MINT = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const PYTH_RECEIVER = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
-const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const SOL_USD_FEED = Buffer.from("ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d", "hex");
-const USDC = 1_000_000n;
 const OPEN_PRICE = 100_00000000n;
 const CLOSE_PRICE = 110_00000000n;
 const SIZE = 1_000n * USDC;
@@ -34,16 +28,6 @@ const TRADER_FUNDS = 1_000n * USDC;
 const MAX_MOVE_BPS = 2_000n;
 const CALDER_FEE_BPS = 6n;
 const APP_FEE_BPS = 2n;
-
-const bn = (value: bigint) => new BN(value.toString());
-const amount = (value: BN) => BigInt(value.toString());
-const hash = (value: string | Buffer) => createHash("sha256").update(value).digest();
-
-function u64(value: bigint): Buffer {
-  const buffer = Buffer.alloc(8);
-  buffer.writeBigUInt64LE(value);
-  return buffer;
-}
 
 function priceAddress(price: bigint, timestamp: bigint): PublicKey {
   return new PublicKey(hash(`calder-local-sol-usd/${price}/${timestamp}`));
@@ -62,22 +46,8 @@ function priceAccount(authority: PublicKey, price: bigint, timestamp: bigint): G
   };
 }
 
-function usdcAccount(authority: PublicKey): GenesisAccount {
-  const data = Buffer.alloc(MINT_SIZE);
-  MintLayout.encode({
-    mintAuthorityOption: 1,
-    mintAuthority: authority,
-    supply: 0n,
-    decimals: 6,
-    isInitialized: true,
-    freezeAuthorityOption: 0,
-    freezeAuthority: PublicKey.default,
-  }, data);
-  return { address: USDC_MINT, owner: TOKEN_PROGRAM_ID, data };
-}
-
 test("opens and settles a profitable SOL/USD long on a local validator", { timeout: 120_000 }, async (t) => {
-  const idl = JSON.parse(await readFile(new URL("../target/idl/calder.json", import.meta.url), "utf8")) as Calder;
+  const idl = await readCalderIdl();
   const programId = new PublicKey(idl.address);
   const admin = Keypair.generate();
   const trader = Keypair.generate();
@@ -102,35 +72,22 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
   const vaultAccounts = { vault, vaultTokens, sharedReserve, tokenProgram };
   const backingAccounts = { app, backing };
   const programData = PublicKey.findProgramAddressSync([programId.toBuffer()], UPGRADEABLE_LOADER)[0];
-  const [change, changeBump] = PublicKey.findProgramAddressSync([Buffer.from("change"), u64(0n)], programId);
-
   // Preload a ready feed-listing change so the trading test does not wait through the timelock.
-  const genesis = [usdcAccount(admin.publicKey), {
-    address: change,
-    owner: programId,
-    data: await new BorshAccountsCoder(idl).encode("Change", {
-      id: bn(0n),
-      action: { ListFeed: { 0: {
-        pyth_feed_id: [...SOL_USD_FEED], symbol: "SOL/USD", asset_class: { Crypto: {} }, tier: { One: {} },
-        exponent: -8, schedule: { sessions: [{ start: 0, end: 10_080 }], closures: [] },
-        typical_daily_move_bps: bn(300n), feed_net_cap_bps: bn(1_000n),
-        volatility: bn(500_000_000_000_000_000n), volatility_lowest: bn(100_000_000_000_000_000n),
-        volatility_highest: bn(1_000_000_000_000_000_000n),
-      } } },
-      queued_at: bn(0n), ready_at: bn(0n), cancellable: true, bump: changeBump,
-    }),
-  }];
+  const change = await readyChange(idl, 0n, { ListFeed: { 0: {
+    pyth_feed_id: [...SOL_USD_FEED], symbol: "SOL/USD", asset_class: { Crypto: {} }, tier: { One: {} },
+    exponent: -8, schedule: { sessions: [{ start: 0, end: 10_080 }], closures: [] },
+    typical_daily_move_bps: bn(300n), feed_net_cap_bps: bn(1_000n),
+    volatility: bn(500_000_000_000_000_000n), volatility_lowest: bn(100_000_000_000_000_000n),
+    volatility_highest: bn(1_000_000_000_000_000_000n),
+  } } });
+  const genesis = [usdcAccount(admin.publicKey), change];
   // Select a genesis price at the current validator time to exercise the normal freshness check.
   const startTime = BigInt(Math.floor(Date.now() / 1_000));
   for (let timestamp = startTime - 5n; timestamp <= startTime + 120n; timestamp++) {
     genesis.push(priceAccount(admin.publicKey, OPEN_PRICE, timestamp), priceAccount(admin.publicKey, CLOSE_PRICE, timestamp));
   }
 
-  const connection = await startValidator(t, programId, admin.publicKey, genesis);
-  const provider = new AnchorProvider(connection, new Wallet(admin), {
-    commitment: "confirmed", preflightCommitment: "confirmed",
-  });
-  const program = new Program<Calder>(idl, provider);
+  const { connection, provider, program } = await localCalder(t, idl, admin, genesis);
   const events = new EventParser(programId, program.coder);
 
   async function event<K extends keyof IdlEvents<Calder>>(name: K, signature: string): Promise<IdlEvents<Calder>[K]> {
@@ -154,7 +111,7 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
     lockedShares: pda("locked-shares"), bondTokens: pda("bond-tokens"), tokenProgram, systemProgram,
   }).rpc();
   await program.methods.executeFeedListing([...SOL_USD_FEED]).accountsStrict({
-    admin: admin.publicKey, protocol, change, feed, systemProgram,
+    admin: admin.publicKey, protocol, change: change.address, feed, systemProgram,
   }).rpc();
   await program.methods.registerSignerApp("Local Perps", bn(APP_FEE_BPS), appSigner.publicKey).accountsStrict({
     authority: admin.publicKey, protocol, app, backing, backingMint,
@@ -195,10 +152,7 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
     trader.publicKey.toBuffer(), market.toBuffer(), Buffer.from([0]),
     u64(SIZE), u64(COLLATERAL), u64(OPEN_PRICE), Buffer.from([0]), u64(nonce), u64(expiresAt),
   ]);
-  const approval = Ed25519Program.createInstructionWithPrivateKey({
-    privateKey: appSigner.secretKey,
-    message: Buffer.concat([Buffer.from("calder.markets/mainnet/perp"), hash(approvalFields)]),
-  });
+  const approval = signCalderMessage(appSigner, "perp", approvalFields);
   const openTx = await program.methods.bindPosition({
     side: { long: {} }, size: bn(SIZE), collateral: bn(COLLATERAL), price: bn(OPEN_PRICE),
     slippageBps: bn(25n), autoRenew: false, nonce: bn(nonce),
