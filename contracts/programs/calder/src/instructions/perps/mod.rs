@@ -1,6 +1,3 @@
-//! Perp covers (section 7): binding, changing, closing and renewing positions, and the steps the
-//! perp keeper jobs share with them. Every formula comes from src/math.
-
 pub mod adjust;
 pub mod bind;
 pub mod close;
@@ -27,16 +24,12 @@ use crate::state::{
     SharedReserve, Vault, COVER_SEED,
 };
 
-/// The kinds of message a backend signer signs for perps (section 15), each followed in the signed
-/// bytes by the SHA-256 digest of its fields' Borsh encoding (see `signed_message`).
 pub const BIND_KIND: &[u8] = b"perp";
 pub const RENEW_KIND: &[u8] = b"renew";
 pub const AUTO_RENEW_KIND: &[u8] = b"auto-renew";
 pub const CLOSE_KIND: &[u8] = b"close";
 
-/// A perp bind's terms (sections 15 and 19). `price` is the quote's price in the feed's Pyth
-/// precision, and the fill may move from it by at most `slippage_bps` against the trader; a
-/// program-id app passes its limit price with no slippage. `nonce` seeds the new cover.
+// The quote price uses the feed’s Pyth exponent.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct PerpOrder {
     pub side: Side,
@@ -48,22 +41,17 @@ pub struct PerpOrder {
     pub nonce: u64,
 }
 
-/// A backend-signer app's approval of a bind: whether it approves auto-renewal, and its expiry.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct BindApproval {
     pub auto_renew: bool,
     pub expires_at: i64,
 }
 
-/// A backend-signer app's approval of a claim bind, a renewal, turning auto-renewal on, or its own
-/// close: the last second it can be used. A position-bound message carries the position's
-/// `next_nonce`, and a claim bind's its cover's nonce, so each approval works once.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct SignerApproval {
     pub expires_at: i64,
 }
 
-/// What a backend signer signs to approve a bind (`BIND_KIND`).
 #[derive(AnchorSerialize)]
 pub struct BindAuthorization {
     pub owner: Pubkey,
@@ -77,8 +65,6 @@ pub struct BindAuthorization {
     pub expires_at: i64,
 }
 
-/// What a backend signer signs to approve a renewal (`RENEW_KIND`) or turning auto-renewal on
-/// (`AUTO_RENEW_KIND`) for one position.
 #[derive(AnchorSerialize)]
 pub struct PositionAuthorization {
     pub position: Pubkey,
@@ -87,7 +73,6 @@ pub struct PositionAuthorization {
     pub expires_at: i64,
 }
 
-/// What a backend signer signs to close or reduce a position its app bound (`CLOSE_KIND`).
 #[derive(AnchorSerialize)]
 pub struct CloseAuthorization {
     pub position: Pubkey,
@@ -97,22 +82,18 @@ pub struct CloseAuthorization {
     pub expires_at: i64,
 }
 
-/// Add or remove collateral (section 7.3).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub enum Adjustment {
     Add(u64),
     Remove(u64),
 }
 
-/// The owner's settings changes after bind (section 7.8); a field left out stays as it is.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct PositionSettings {
     pub app_can_close: Option<bool>,
     pub auto_renew: Option<bool>,
 }
 
-/// What a market allows a new or renewing position now (sections 6.3 and 7.2): its max leverage and
-/// max move capped at the feed's current tier and max move limit, and the tier's values.
 pub struct PerpLimits {
     pub max_leverage: u128,
     pub max_move_bps: u128,
@@ -135,7 +116,6 @@ pub fn perp_limits(market: &PerpMarket, feed: &Feed) -> MathResult<PerpLimits> {
     })
 }
 
-/// Opening a long or closing a short buys; opening a short or closing a long sells.
 pub fn trade_side(side: Side, opening: bool) -> TradeSide {
     match (side, opening) {
         (Side::Long, true) | (Side::Short, false) => TradeSide::Buy,
@@ -143,12 +123,10 @@ pub fn trade_side(side: Side, opening: bool) -> TradeSide {
     }
 }
 
-/// The feed net cap in USDC: the registry's share of the vault's value (section 7.1).
 pub fn feed_net_cap(feed: &Feed, vault_value: u128) -> MathResult<u128> {
     cap_of(vault_value, u128::from(feed.feed_net_cap_bps))
 }
 
-/// The vault's net size on a feed (longs minus shorts) after a trade of `size`: a buy adds to it.
 pub fn net_after(net_before: i128, trade: TradeSide, size: u128) -> MathResult<i128> {
     match trade {
         TradeSide::Buy => signed_add(net_before, signed(size)?),
@@ -156,8 +134,6 @@ pub fn net_after(net_before: i128, trade: TradeSide, size: u128) -> MathResult<i
     }
 }
 
-/// The price `size` of a position closes at (section 7.1): a sale for a long and a purchase for a
-/// short, moved by the confidence band and by the skew spread of the net exposure the close leaves.
 pub fn closing_price(
     side: Side,
     oracle: &OraclePrice,
@@ -172,8 +148,6 @@ pub fn closing_price(
     close_price(side, oracle.price, oracle.conf, skew)
 }
 
-/// Section 15: the app's approval of a renewal (`RENEW_KIND`) or of turning auto-renewal on
-/// (`AUTO_RENEW_KIND`) for one position. A backend signer's approval uses up the position's nonce.
 pub fn require_position_approval(
     kind: &[u8],
     position: &mut Account<Position>,
@@ -204,8 +178,6 @@ pub fn require_position_approval(
     Ok(())
 }
 
-/// A position's terms, or a closing part of them, as its market side, its feed's netting and the
-/// vault's count see them.
 #[derive(Clone, Copy)]
 pub struct PerpTerms {
     pub side: Side,
@@ -255,8 +227,6 @@ fn feed_size_of(feed: &mut Feed, side: Side) -> &mut u64 {
     }
 }
 
-/// Stores a feed's new netting state and carries the change in its net worst case into the
-/// vault's sum over feeds (section 11.5).
 fn set_netting(feed: &mut Feed, vault: &mut Vault, netting: FeedNetting) -> Result<()> {
     let previous = u128::from(feed.net_worst_case);
     let next = net_worst_case(&netting)?;
@@ -266,8 +236,6 @@ fn set_netting(feed: &mut Feed, vault: &mut Vault, netting: FeedNetting) -> Resu
     Ok(())
 }
 
-/// Adds a position's terms (a bind, or a renewal's new terms) to its market side, its feed's
-/// netting and net size, and the vault's worst case (sections 7.5 and 11.5).
 pub fn add_exposure(market: &mut PerpMarket, feed: &mut Feed, vault: &mut Vault, terms: &PerpTerms) -> Result<()> {
     let side = side_of(market, terms.side);
     side.positions = side.positions.checked_add(1).ok_or(CalderError::MathOverflow)?;
@@ -283,8 +251,6 @@ pub fn add_exposure(market: &mut PerpMarket, feed: &mut Feed, vault: &mut Vault,
     set_netting(feed, vault, netting)
 }
 
-/// Removes a position's terms or a closing part of them, with `whole` when the position leaves its
-/// market side (sections 7.3 and 11.5).
 pub fn remove_exposure(
     market: &mut PerpMarket,
     feed: &mut Feed,
@@ -308,9 +274,6 @@ pub fn remove_exposure(
     set_netting(feed, vault, netting)
 }
 
-/// What a position, or part of its reserve, uses of its app's capacity (section 11.1): the
-/// reserve, its backing part at the market's effective ratio (none on starting capacity, section
-/// 11.2), and the rest as LP allocation.
 #[derive(Clone, Copy)]
 pub struct CoverCapacity {
     pub reserve: u128,
@@ -329,8 +292,7 @@ impl CoverCapacity {
         Self::new(u128::from(position.reserve), position.ratio, position.starting_capacity)
     }
 
-    /// What closing `reserve_closed` of a position's reserve frees: what the position uses before
-    /// less what it uses after, so a series of partial closes frees exactly what the bind added.
+    // Release the difference between old and new usage so partial closes preserve rounding.
     pub fn closed_part(position: &Position, reserve_closed: u128) -> MathResult<Self> {
         let before = Self::of(position)?;
         let after = Self::new(sub(before.reserve, reserve_closed)?, position.ratio, position.starting_capacity)?;
@@ -384,10 +346,6 @@ pub fn release_capacity(
     Ok(())
 }
 
-/// Sections 11.1 to 11.3, checked once a bind or renewal has added its cover: the app's backing
-/// covers the backing all its covers use, an app on starting capacity stays within its limits, LP
-/// allocation stays within the per-market and per-app caps, and vault reserves within 50% of the
-/// vault. Any failure is CapacityExceeded.
 pub fn capacity_refusal(
     app: &App,
     market: &PerpMarket,
@@ -422,12 +380,10 @@ pub fn capacity_refusal(
     Ok(())
 }
 
-/// Section 7.5: a position's borrow fees owed at the current index.
 pub fn borrow_owed(position: &Position, index: u128) -> MathResult<u128> {
     borrow_fees_owed(u128::from(position.reserve), index, position.stored_index)
 }
 
-/// The token accounts a cover's payments move between.
 pub struct CoverTokens<'info> {
     pub token_program: AccountInfo<'info>,
     pub escrow: AccountInfo<'info>,
@@ -436,7 +392,6 @@ pub struct CoverTokens<'info> {
 }
 
 impl<'info> CoverTokens<'info> {
-    /// Moves USDC from the owner's account, signed by the owner.
     pub fn pay_from_owner(&self, owner: &AccountInfo<'info>, to: &AccountInfo<'info>, amount: u128) -> Result<()> {
         if amount == 0 {
             return Ok(());
@@ -445,7 +400,6 @@ impl<'info> CoverTokens<'info> {
         token::transfer(CpiContext::new(self.token_program.clone(), accounts), to_u64(amount)?)
     }
 
-    /// Pays USDC out of the position's escrow, signed by the position, the escrow's authority.
     pub fn pay_from_escrow(
         &self,
         position: &Account<'info, Position>,
@@ -462,7 +416,6 @@ impl<'info> CoverTokens<'info> {
         token::transfer(CpiContext::new_with_signer(self.token_program.clone(), accounts, &[seeds]), to_u64(amount)?)
     }
 
-    /// Pays USDC out of the vault's token account, signed by the vault.
     pub fn pay_from_vault(&self, vault: &Account<'info, Vault>, to: &AccountInfo<'info>, amount: u128) -> Result<()> {
         if amount == 0 {
             return Ok(());
@@ -470,9 +423,6 @@ impl<'info> CoverTokens<'info> {
         pay_from_vault(&self.token_program, vault, &self.vault_tokens, to, to_u64(amount)?)
     }
 
-    /// Pays out a settled portion (sections 7.3, 7.4 and 12): the collateral it drew on moves from
-    /// the escrow into the vault, which pays the owner and any keeper or liquidator reward, since a
-    /// trader's win is paid from vault capital.
     pub fn pay_settlement(
         &self,
         vault: &Account<'info, Vault>,
@@ -489,8 +439,6 @@ impl<'info> CoverTokens<'info> {
         Ok(())
     }
 
-    /// Closes a fully closed cover (section 4.3): anything still in its escrow goes to the owner's
-    /// USDC account, and the escrow's and the position's rent to the owner.
     pub fn close_cover(
         &self,
         position: &Account<'info, Position>,
@@ -509,9 +457,6 @@ impl<'info> CoverTokens<'info> {
     }
 }
 
-/// Section 7.5: takes a touched position's borrow fees owed from its collateral into the vault,
-/// splits them (section 12.2) with the position still counted, and resets its stored index.
-/// Returns the fees taken.
 pub fn charge_borrow_fees<'info>(
     tokens: &CoverTokens<'info>,
     position: &mut Account<'info, Position>,
@@ -533,7 +478,6 @@ pub fn charge_borrow_fees<'info>(
     Ok(paid)
 }
 
-/// Collateral the owner adds or takes out, in the position and its market side (section 7.3).
 pub fn add_collateral(position: &mut Position, market: &mut PerpMarket, amount: u128) -> Result<()> {
     position.collateral = add_u64(position.collateral, amount)?;
     let side = side_of(market, position.side);
@@ -548,8 +492,6 @@ pub fn remove_collateral(position: &mut Position, market: &mut PerpMarket, amoun
     Ok(())
 }
 
-/// The part of a position that closes: all of it, or `size` of it with the same fraction of its
-/// quantity, collateral and reserve (section 7.3).
 pub fn closing_portion(position: &Position, size: u128) -> MathResult<PositionPortion> {
     closed_portion(
         &PositionPortion {
@@ -562,11 +504,7 @@ pub fn closing_portion(position: &Position, size: u128) -> MathResult<PositionPo
     )
 }
 
-/// Books a closing portion's settlement through its app's ledger, then releases what the portion
-/// used (sections 7.3, 7.4, 11.1, 11.5 and 12). The result is booked while the app's capacity still
-/// counts the cover, as section 12.2 measures the fee reserve limit and the blended cut: borrow
-/// fees are split first, then the trading result (a trader's loss is a gain, a trader's win a
-/// loss), then Calder's closing fee, and the app fee accrues to the app.
+// Book settlement before releasing capacity so fee and P&L splits include the closing cover.
 pub fn settle_portion(
     market: &mut PerpMarket,
     feed: &mut Feed,
@@ -593,7 +531,6 @@ pub fn settle_portion(
     Ok(())
 }
 
-/// A fill (a bind, or an owner's or app's close) as its markout record measures it (section 11.6).
 pub struct PerpFill {
     pub market: Pubkey,
     pub app: Pubkey,
@@ -605,9 +542,6 @@ pub struct PerpFill {
 }
 
 impl PerpFill {
-    /// Counts the fill on its market and in its app's flow score, and returns its markout record,
-    /// numbered by the market's fill count: measured from the Pyth price the fill used, with its
-    /// quantity and size as the base and the tier's trading fee as its market's fee rate.
     pub fn record(
         self,
         market: &mut PerpMarket,

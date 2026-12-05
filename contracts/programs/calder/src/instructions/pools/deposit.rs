@@ -25,8 +25,6 @@ pub struct Deposit<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 14.1: an LP deposit mints vault shares at the deposit share price, with stale markets at
-/// their largest possible gain (section 12.7).
 pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
     require!(amount > 0, CalderError::InvalidAmount);
     require!(ctx.accounts.owner_usdc.amount >= amount, CalderError::InsufficientFunds);
@@ -78,9 +76,6 @@ pub struct DepositBacking<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 14.2: a backer's deposit joins the app's backing and mints the app's backing token at
-/// the deposit share price. The app leaves starting capacity for good, and new backing raises its
-/// capacity at once (section 11.4).
 pub fn deposit_backing(ctx: Context<DepositBacking>, amount: u64) -> Result<()> {
     require!(amount > 0, CalderError::InvalidAmount);
     require!(ctx.accounts.owner_usdc.amount >= amount, CalderError::InsufficientFunds);

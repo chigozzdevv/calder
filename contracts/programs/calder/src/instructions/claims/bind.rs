@@ -12,19 +12,17 @@ use super::{
 use crate::errors::CalderError;
 use crate::events::ClaimBound;
 use crate::instructions::apps::tags::Groups;
+use crate::instructions::keeper::mark::{mark_binary, mark_event, MarkPools};
 use crate::instructions::{require_app_approval, SignedUpdate, SignerApproval};
 use crate::math::odds::{claim_cost, ClaimPrice};
 use crate::math::risk::GroupKey;
 use crate::math::spread::slippage_refusal;
 use crate::math::{add, add_u64, to_u64, TradeSide};
 use crate::state::{
-    App, BinaryMarket, BinaryUnit, Claim, EventMarket, Feed, Fill, FillTerms, MarketKind, Protocol, Relayer,
+    App, Backing, BinaryMarket, BinaryUnit, Claim, EventMarket, Feed, Fill, FillTerms, MarketKind, Protocol, Relayer,
     RiskGroup, SharedReserve, Vault, COVER_SEED,
 };
 
-/// Sections 15 and 17.1: a bind adds risk, so it waits while the emergency pause is on or the app
-/// is reduce-only. It needs at least one share and an unused cover address: a cover already at the
-/// nonce's address means its authorization was used.
 fn bind_allowed(protocol: &Protocol, app: &App, claim: &Claim, order: &ClaimOrder) -> Result<()> {
     require!(!protocol.paused, CalderError::Paused);
     require!(!app.is_reduce_only(), CalderError::ReduceOnly);
@@ -33,8 +31,6 @@ fn bind_allowed(protocol: &Protocol, app: &App, claim: &Claim, order: &ClaimOrde
     Ok(())
 }
 
-/// What a bind pays (sections 8.4, 13 and 15): the claim's cost, refused above the order's max
-/// cost, and the fees on top, which the owner's USDC must cover with it.
 fn bind_payment(
     order: &ClaimOrder,
     price: &ClaimPrice,
@@ -76,12 +72,13 @@ fn new_claim(
 pub struct BindBinaryClaim<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
-    /// A program-id app's app address, which approves the bind by signing it (section 15).
     pub app_address: Option<Signer<'info>>,
     #[account(seeds = [Protocol::SEED], bump = protocol.bump)]
     pub protocol: Box<Account<'info, Protocol>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(
         mut,
         has_one = app @ CalderError::InvalidAccount,
@@ -93,14 +90,12 @@ pub struct BindBinaryClaim<'info> {
     pub feed: Box<Account<'info, Feed>>,
     #[account(mut)]
     pub unit: Box<Account<'info, BinaryUnit>>,
-    /// The claim book group of the unit's asset class.
     #[account(mut, constraint = group.key == GroupKey::AssetClass(unit.asset_class) @ CalderError::InvalidAccount)]
     pub group: Box<Account<'info, RiskGroup>>,
     #[account(mut, seeds = [Vault::SEED], bump = vault.bump)]
     pub vault: Box<Account<'info, Vault>>,
     #[account(mut, seeds = [SharedReserve::SEED], bump = shared_reserve.bump)]
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
-    /// Created here; an existing cover at this address means its authorization was already used.
     #[account(
         init_if_needed,
         payer = owner,
@@ -122,17 +117,13 @@ pub struct BindBinaryClaim<'info> {
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
     pub vault_tokens: Box<Account<'info, TokenAccount>>,
     pub price_update: Box<Account<'info, PriceUpdateV2>>,
-    /// CHECK: the instructions sysvar, read for a backend-signer app's Ed25519 signature.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 8.4, 8.7 and 15: binds a binary claim. It prices the claim on-chain from Pyth and the
-/// feed's published σ, refreshes every strike of the market's unit from that one price, adds the
-/// claim to the claim book and sets aside what it adds to the lock, then checks the book's bound,
-/// the per-market check and every cap before the owner pays the cost and fees into the vault.
 pub fn bind_binary_claim(
     ctx: Context<BindBinaryClaim>,
     order: ClaimOrder,
@@ -182,6 +173,8 @@ pub fn bind_binary_claim(
         tags: &[],
     };
     bind_refusal(&accounts.app, &accounts.vault, &accounts.shared_reserve, &accounts.market.claims, &next, &caps)?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_binary(&mut accounts.market, &accounts.unit, tier, &pricing, false, pools, now)?;
 
     let tokens = ClaimTokens {
         token_program: accounts.token_program.to_account_info(),
@@ -231,21 +224,20 @@ pub fn bind_binary_claim(
 pub struct BindEventClaim<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
-    /// A program-id app's app address, which approves the bind by signing it (section 15).
     pub app_address: Option<Signer<'info>>,
     #[account(seeds = [Protocol::SEED], bump = protocol.bump)]
     pub protocol: Box<Account<'info, Protocol>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut, has_one = app @ CalderError::InvalidAccount)]
     pub market: Box<Account<'info, EventMarket>>,
-    /// The registry record of the relayer key that signed the update.
     pub relayer: Box<Account<'info, Relayer>>,
     #[account(mut, seeds = [Vault::SEED], bump = vault.bump)]
     pub vault: Box<Account<'info, Vault>>,
     #[account(mut, seeds = [SharedReserve::SEED], bump = shared_reserve.bump)]
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
-    /// Created here; an existing cover at this address means its authorization was already used.
     #[account(
         init_if_needed,
         payer = owner,
@@ -266,21 +258,13 @@ pub struct BindEventClaim<'info> {
     pub owner_usdc: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
     pub vault_tokens: Box<Account<'info, TokenAccount>>,
-    /// CHECK: the instructions sysvar, read for the relayer's and a backend-signer app's Ed25519
-    /// signatures.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 8.7, 9.4, 9.6 and 15: binds an event claim. It prices the claim on-chain from the
-/// relayer's signed update, which must pass the trade rules and moves the market's reference, adds
-/// the claim to the claim book at the market's bound bid and ask and sets aside what it adds to the
-/// lock, then checks the book's bound, the per-market check and every cap before the owner pays the
-/// cost and fees into the vault. A market whose venue changed it after listing is reduce-only. The
-/// remaining accounts are the claim book groups of the market's tags and every group they lead to,
-/// as for `Groups`.
 pub fn bind_event_claim<'info>(
     ctx: Context<'_, '_, '_, 'info, BindEventClaim<'info>>,
     order: ClaimOrder,
@@ -317,6 +301,8 @@ pub fn bind_event_claim<'info>(
     let caps = ClaimCaps { kind: MarketKind::Event, tier: None, vault_value, feed_binaries: None, tags: &tags };
     bind_refusal(&accounts.app, &accounts.vault, &accounts.shared_reserve, &accounts.market.claims, &next, &caps)?;
     groups.save()?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_event(&mut accounts.market, &relayed, false, pools, now)?;
 
     let tokens = ClaimTokens {
         token_program: accounts.token_program.to_account_info(),

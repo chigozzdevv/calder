@@ -24,10 +24,6 @@ pub struct QueueChange<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 17.1: the admin multisig queues a role, registry or upgrade change, public for the
-/// network's timelock. A guardian-seat change the guardian cancelled is queued once more with the
-/// re-queue delay, and the guardian can't cancel that second queue. The guardian can't cancel a
-/// queued removal of a relayer key.
 pub fn queue_change(ctx: Context<QueueChange>, action: ChangeAction) -> Result<()> {
     validate(&action)?;
     let now = Clock::get()?.unix_timestamp;
@@ -80,14 +76,13 @@ pub struct CancelChange<'info> {
     pub guardian: Signer<'info>,
     #[account(mut, seeds = [Protocol::SEED], bump = protocol.bump, has_one = guardian @ CalderError::Unauthorized)]
     pub protocol: Account<'info, Protocol>,
-    /// CHECK: the admin, which paid for the change and gets its rent back.
+    /// CHECK: Address constrained to the admin receiving rent.
     #[account(mut, address = protocol.admin @ CalderError::InvalidAccount)]
     pub admin: UncheckedAccount<'info>,
     #[account(mut, close = admin)]
     pub change: Box<Account<'info, Change>>,
 }
 
-/// Section 17.1: the guardian cancels a queued change before it runs, within its limits.
 pub fn cancel_change(ctx: Context<CancelChange>) -> Result<()> {
     let change = &ctx.accounts.change;
     require!(change.cancellable, CalderError::Unauthorized);
@@ -98,8 +93,6 @@ pub fn cancel_change(ctx: Context<CancelChange>) -> Result<()> {
     Ok(())
 }
 
-/// Checks that a queued change's delay is over and records that it runs. Every execution is
-/// signed by the admin, and its `close = admin` constraint removes the change.
 pub(crate) fn run(change: &Account<'_, Change>, now: i64) -> Result<()> {
     require!(now >= change.ready_at, CalderError::ChangeNotReady);
     emit!(ChangeExecuted { change: change.key(), id: change.id });
@@ -114,25 +107,22 @@ pub struct ExecuteUpgrade<'info> {
     pub protocol: Account<'info, Protocol>,
     #[account(mut, close = admin)]
     pub change: Box<Account<'info, Change>>,
-    /// CHECK: this program, upgraded in place by the loader.
+    /// CHECK: Address constrained to the Calder program.
     #[account(mut, address = crate::ID @ CalderError::InvalidAccount)]
     pub program: UncheckedAccount<'info>,
-    /// CHECK: this program's data account; the loader checks it against the program.
+    /// CHECK: The upgradeable loader checks the program data account.
     #[account(mut)]
     pub program_data: UncheckedAccount<'info>,
-    /// CHECK: the buffer the change names, checked in the handler; the loader requires its
-    /// authority to be the protocol account.
+    /// CHECK: The handler checks the queued buffer and the loader checks its authority.
     #[account(mut)]
     pub buffer: UncheckedAccount<'info>,
     pub rent: Sysvar<'info, Rent>,
     pub clock: Sysvar<'info, Clock>,
-    /// CHECK: the upgradeable loader.
+    /// CHECK: Address constrained to the upgradeable loader.
     #[account(address = bpf_loader_upgradeable::ID @ CalderError::InvalidAccount)]
     pub loader: UncheckedAccount<'info>,
 }
 
-/// Section 17.1: a program upgrade runs only through the timelock. The protocol account is the
-/// program's upgrade authority, and the buffer's rent goes to the admin.
 pub fn execute_upgrade(ctx: Context<ExecuteUpgrade>) -> Result<()> {
     let accounts = &ctx.accounts;
     let ChangeAction::UpgradeProgram { buffer } = &accounts.change.action else {

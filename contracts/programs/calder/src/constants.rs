@@ -5,7 +5,6 @@ use crate::math::{PRICE_SCALE, SCALE, USDC};
 #[cfg(all(feature = "devnet", feature = "testnet"))]
 compile_error!("build for one network: enable at most one of the `devnet` and `testnet` features");
 
-/// The risk class of a feed (section 6.3).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, InitSpace)]
 pub enum Tier {
     One,
@@ -21,16 +20,12 @@ pub struct TierLimits {
     pub max_confidence_bps: u128,
     pub trading_fee_bps: u128,
     pub per_market_cap_bps: u128,
-    /// LP allocation per dollar of backing, at SCALE.
     pub ratio: u128,
-    /// Ceiling on a feed's net cap, of the vault.
     pub feed_net_cap_max_bps: u128,
-    /// Valuation buffer for a market outside trading hours (section 12.7).
     pub gap_buffer_bps: u128,
     pub starting_capacity: bool,
 }
 
-/// The tier table of section 6.3: hard limits that change only through a program upgrade.
 pub static TIERS: [TierLimits; 3] = [
     TierLimits {
         max_leverage: 20,
@@ -83,13 +78,11 @@ impl Tier {
     }
 }
 
-// Event markets (sections 9.6, 11.3 and 13).
 pub const EVENT_RATIO: u128 = SCALE / 2;
 pub const EVENT_PER_MARKET_CAP_BPS: u128 = 25;
 pub const TAG_CAP_BPS: u128 = 100;
 pub const EVENT_TRADING_FEE_BPS: u128 = 50;
 
-// Hard limits and protocol values (sections 7, 11, 12 and 13).
 pub const PER_APP_CAP_BPS: u128 = 1_000;
 pub const VAULT_RESERVES_CAP_BPS: u128 = 5_000;
 pub const STARTING_CAPACITY_PER_APP: u128 = 2_000 * USDC;
@@ -116,17 +109,15 @@ pub const CLAIM_EXPOSURE_SPREAD_MAX: u128 = SCALE / 100;
 pub const FLOW_SCORE_MIN_DAYS: u128 = 30;
 pub const FLOW_SCORE_MIN_FILLS: u128 = 1_000;
 
-// Borrow rate (section 7.5): 0.002% per hour plus 0.018% at the 50% utilization cap, at SCALE.
+// The hourly borrow rate rises from 0.002% to 0.02% at the utilization cap.
 pub const BASE_BORROW_RATE: u128 = 2 * SCALE / 100_000;
 pub const UTILIZATION_BORROW_RATE: u128 = 18 * SCALE / 100_000;
 pub const UTILIZATION_CAP: u128 = SCALE / 2;
 
-// Bonds (sections 9.7 and 16).
 pub const BOND_MIN: u128 = 25_000 * USDC;
 pub const BOND_VAULT_BPS: u128 = 50;
 pub const DISPUTE_BOND: u128 = 500 * USDC;
 
-// Pricing and safety durations, the same on every network (section 17.4).
 pub const MAX_PRICE_AGE_SECONDS: i64 = 5;
 pub const MIN_BINARY_DURATION_SECONDS: i64 = 900;
 pub const PRE_EXPIRY_CUTOFF_SECONDS: i64 = 300;
@@ -143,7 +134,6 @@ pub const VOLATILITY_DAY_SECONDS: i64 = 86_400;
 pub const TYPICAL_DAILY_MOVE_INTERVAL_SECONDS: i64 = 7 * 86_400;
 pub const FLOW_SCORE_HISTORY_SECONDS: i64 = 30 * 86_400;
 
-// Relayed prices (section 9.4): USDC per share at PRICE_SCALE, depths in USDC base units.
 pub const SET_DEPTH: u128 = 500 * USDC;
 pub const RELAY_BAND_BASE: u128 = 3 * PRICE_SCALE / 100;
 pub const RELAY_STEP_PER_MINUTE: u128 = 5 * PRICE_SCALE / 100;
@@ -152,12 +142,9 @@ pub const RELAY_MAX_AGE_SECONDS: i64 = 5;
 pub const RELAY_MAX_AHEAD_SECONDS: i64 = 1;
 pub const FIRST_PRICE_TOLERANCE: u128 = PRICE_SCALE / 100;
 pub const FIRST_PRICE_WINDOW_SECONDS: i64 = 60;
-/// The relayer bond trigger (section 9.7): a signed price more than 2¢ beyond the venue's trades
-/// within 5 minutes either side of the update's readAt.
 pub const BOND_TRIGGER_TOLERANCE: u128 = 2 * PRICE_SCALE / 100;
 pub const BOND_TRIGGER_WINDOW_SECONDS: i64 = 300;
 
-/// Governance and waiting durations for one network (section 17.4).
 pub struct NetworkDurations {
     pub timelock: i64,
     pub guardian_requeue: i64,
@@ -196,7 +183,6 @@ pub const DURATIONS: NetworkDurations = NetworkDurations {
     fallback_challenge: 300,
 };
 
-/// The prefix every signed message starts with, naming Calder and the network (section 9.4).
 #[cfg(not(any(feature = "devnet", feature = "testnet")))]
 pub const DOMAIN: &[u8] = b"calder.markets/mainnet";
 #[cfg(feature = "devnet")]
@@ -204,14 +190,12 @@ pub const DOMAIN: &[u8] = b"calder.markets/devnet";
 #[cfg(feature = "testnet")]
 pub const DOMAIN: &[u8] = b"calder.markets/testnet";
 
-/// The only collateral token (section 17.1). Circle issues USDC on mainnet and devnet.
 #[cfg(not(any(feature = "devnet", feature = "testnet")))]
 pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 #[cfg(feature = "devnet")]
 pub const USDC_MINT: Pubkey = pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
 
-/// Circle issues no USDC on testnet, so testnet builds (and localnet tests) use a 6-decimal
-/// stand-in mint at this program-derived address, created once at protocol initialization.
+// Testnet and local tests create a six-decimal stand-in for Circle USDC.
 #[cfg(feature = "testnet")]
 pub const USDC_MINT_SEED: &[u8] = b"usdc";
 

@@ -8,9 +8,10 @@ use super::{
 };
 use crate::errors::CalderError;
 use crate::events::PositionChanged;
+use crate::instructions::keeper::mark::{mark_perp, MarkPools};
 use crate::math::risk::{pnl, remove_collateral_refusal};
 use crate::math::{sub, to_u64};
-use crate::state::{App, Feed, PerpMarket, Position, SharedReserve, Vault};
+use crate::state::{App, Backing, Feed, PerpMarket, Position, SharedReserve, Vault};
 
 #[derive(Accounts)]
 pub struct AdjustPosition<'info> {
@@ -25,6 +26,8 @@ pub struct AdjustPosition<'info> {
     pub position: Box<Account<'info, Position>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut)]
     pub market: Box<Account<'info, PerpMarket>>,
     #[account(mut)]
@@ -43,10 +46,6 @@ pub struct AdjustPosition<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 7.3: the owner adds or removes collateral while the market is open with a valid price,
-/// with no app approval. Both charge the borrow fees owed first (section 7.5) and leave the reserve
-/// and cap price unchanged. A removal is refused with LeverageTooHigh when the leverage after it,
-/// counting an unrealized loss but not profit, would pass the market's max.
 pub fn adjust_position(ctx: Context<AdjustPosition>, adjustment: Adjustment) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -90,6 +89,8 @@ pub fn adjust_position(ctx: Context<AdjustPosition>, adjustment: Adjustment) -> 
             remove_collateral(&mut accounts.position, &mut accounts.market, u128::from(amount))?;
         }
     }
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_perp(&mut accounts.market, accounts.feed.tier, oracle.price, false, pools, now)?;
 
     emit!(PositionChanged {
         position: accounts.position.key(),

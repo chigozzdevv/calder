@@ -24,11 +24,6 @@ pub struct CouncilPostResult<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
 }
 
-/// Sections 9.7 and 17.1: when no resolver has posted a result within the network's council-post
-/// delay of the venue's close (7 days on mainnet), the council posts the venue's final result. The
-/// council is also who decides disputes, so its post opens no dispute window: the market settles
-/// on it at once, or is voided when the venue voided it. NotTriggered before the delay is over. The
-/// remaining accounts are the market's claim book groups, as for `settle_event_market`.
 pub fn council_post_result<'info>(
     ctx: Context<'_, '_, '_, 'info, CouncilPostResult<'info>>,
     result: EventResult,

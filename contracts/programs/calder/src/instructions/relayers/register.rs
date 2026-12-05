@@ -6,7 +6,6 @@ use crate::errors::CalderError;
 use crate::events::BondPosted;
 use crate::state::{Bond, BondRole, Relayer, Resolver, Vault};
 
-/// The first bond must be at least the larger of 25,000 USDC or 0.5% of the vault (section 9.7).
 fn check_first_bond(vault: &Vault, amount: u64) -> Result<()> {
     let required = Bond::required(vault.value(Clock::get()?.unix_timestamp)?)?;
     require!(u128::from(amount) >= required, CalderError::InvalidAmount);
@@ -38,8 +37,6 @@ pub struct RegisterRelayer<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 9.4 and 16: a relayer key the registry approved, and the guardian hasn't suspended,
-/// signs its registration and posts its bond from the owner's USDC.
 pub fn register_relayer(ctx: Context<RegisterRelayer>, amount: u64) -> Result<()> {
     require!(ctx.accounts.relayer.valid(), CalderError::Unauthorized);
     let bump = ctx.bumps.bond;
@@ -78,8 +75,6 @@ pub struct RegisterResolver<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 9.7 and 16: a resolver key the registry approved signs its registration and posts its
-/// bond from the owner's USDC.
 pub fn register_resolver(ctx: Context<RegisterResolver>, amount: u64) -> Result<()> {
     require!(ctx.accounts.resolver.approved, CalderError::Unauthorized);
     let bump = ctx.bumps.bond;

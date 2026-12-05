@@ -3,8 +3,6 @@ use anchor_lang::prelude::*;
 use crate::math::{Outcome, Side};
 use crate::state::{BondRole, EventResult, MarketKind};
 
-// Admin and registry (section 17).
-
 #[event]
 pub struct ProtocolInitialized {
     pub admin: Pubkey,
@@ -51,8 +49,6 @@ pub struct ProtocolFeesCollected {
     pub to: Pubkey,
 }
 
-// Apps and markets (sections 6.5, 9.1, 9.3 and 15).
-
 #[event]
 pub struct AppRegistered {
     pub app: Pubkey,
@@ -87,8 +83,6 @@ pub struct TagsAdded {
     pub market: Pubkey,
     pub tags: Vec<[u8; 32]>,
 }
-
-// Covers (section 19).
 
 #[event]
 pub struct PositionBound {
@@ -208,8 +202,6 @@ pub struct ClaimRedeemed {
     pub haircut: u64,
 }
 
-// Results and settlement (sections 8.9, 9.5, 9.7 and 9.8).
-
 #[event]
 pub struct ResultPosted {
     pub market: Pubkey,
@@ -223,7 +215,6 @@ pub struct VenueChangePosted {
     pub market: Pubkey,
     pub resolver: Pubkey,
     pub venue_closes_at: i64,
-    /// Calder's trading close after the change.
     pub closes_at: i64,
 }
 
@@ -254,16 +245,13 @@ pub struct MarketSettled {
     pub market: Pubkey,
     pub yes_fraction: u64,
     pub haircut: u64,
-    /// What the market's claims are paid in all, each side rounded down.
     pub paid: u64,
-    /// A binary's settlement price, a Pyth mantissa in its feed's precision.
     pub settlement_price: Option<i64>,
 }
 
 #[event]
 pub struct MarketVoided {
     pub market: Pubkey,
-    /// The held premiums its claims are refunded from.
     pub refunds: u64,
 }
 
@@ -282,8 +270,6 @@ pub struct BondCut {
     pub amount: u64,
     pub to: Pubkey,
 }
-
-// Pools (section 14).
 
 #[event]
 pub struct Deposited {
@@ -325,14 +311,13 @@ pub struct WithdrawalSkipped {
     pub amount: u64,
 }
 
-// Keeper jobs (section 16).
-
 #[event]
 pub struct MarketMarked {
     pub market: Pubkey,
     pub stale: bool,
     pub lp_value: i64,
-    pub share_of_lock: u64,
+    pub backer_value: i64,
+    pub share_of_lock: Option<u64>,
 }
 
 #[event]

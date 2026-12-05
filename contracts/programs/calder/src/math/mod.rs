@@ -1,13 +1,4 @@
-//! Integer fixed-point math shared with packages/core, function by function.
-//!
-//! USDC amounts and claim shares are base units (1 USDC = 1,000,000). Claim prices and relayed
-//! bid and ask are USDC per share at PRICE_SCALE. Asset prices are Pyth mantissas, and every price
-//! in one computation shares its feed's exponent. Fee rates, spreads, caps and max moves are whole
-//! basis points. Ratios, rates, odds, volatility, the borrow index and quantities are fixed point
-//! at SCALE (1e18). Times are Unix seconds and a year is 365 days.
-//!
-//! Every division rounds explicitly in the vault's favor. Rust integer division truncates toward
-//! zero exactly like bigint division, and products inside mul_div are exact 256-bit values.
+// Keep the fixed-point math and rounding in sync with packages/core.
 
 use anchor_lang::prelude::*;
 
@@ -100,17 +91,14 @@ pub fn to_i64(value: i128) -> MathResult<i64> {
     i64::try_from(value).map_err(|_| CalderError::MathOverflow)
 }
 
-/// value + amount, for a u64 account field.
 pub fn add_u64(value: u64, amount: u128) -> MathResult<u64> {
     to_u64(add(u128::from(value), amount)?)
 }
 
-/// value − amount, for a u64 account field.
 pub fn sub_u64(value: u64, amount: u128) -> MathResult<u64> {
     to_u64(sub(u128::from(value), amount)?)
 }
 
-/// max(value, 0)
 pub fn positive_part(value: i128) -> u128 {
     if value > 0 {
         value.unsigned_abs()
@@ -119,7 +107,6 @@ pub fn positive_part(value: i128) -> u128 {
     }
 }
 
-/// ceil(a ÷ d) for d > 0.
 pub fn div_up(a: u128, d: u128) -> MathResult<u128> {
     if d == 0 {
         return Err(CalderError::MathOverflow);
@@ -127,7 +114,6 @@ pub fn div_up(a: u128, d: u128) -> MathResult<u128> {
     Ok(a / d + u128::from(a % d != 0))
 }
 
-/// floor(a ÷ d) for any a and d > 0.
 pub fn div_floor(a: i128, d: i128) -> MathResult<i128> {
     if d <= 0 {
         return Err(CalderError::MathOverflow);
@@ -136,13 +122,12 @@ pub fn div_floor(a: i128, d: i128) -> MathResult<i128> {
     Ok(if a < 0 && q * d != a { q - 1 } else { q })
 }
 
-/// ceil(a ÷ d) for any a and d > 0.
 pub fn div_ceil(a: i128, d: i128) -> MathResult<i128> {
     let negated = a.checked_neg().ok_or(CalderError::MathOverflow)?;
     div_floor(negated, d)?.checked_neg().ok_or(CalderError::MathOverflow)
 }
 
-/// The exact 256-bit product of a and b as (high, low) 128-bit halves.
+// Return an exact 256-bit product as (high, low).
 fn widening_mul(a: u128, b: u128) -> (u128, u128) {
     const MASK: u128 = u64::MAX as u128;
     let (a1, a0) = (a >> 64, a & MASK);
@@ -157,7 +142,7 @@ fn widening_mul(a: u128, b: u128) -> (u128, u128) {
     (high, low)
 }
 
-/// (high × 2^128 + low) ÷ d as (quotient, remainder), when the quotient fits 128 bits.
+// Divide a 256-bit dividend, returning a 128-bit quotient and remainder.
 fn div_wide(high: u128, low: u128, d: u128) -> MathResult<(u128, u128)> {
     if d == 0 || high >= d {
         return Err(CalderError::MathOverflow);
@@ -179,20 +164,18 @@ fn div_wide(high: u128, low: u128, d: u128) -> MathResult<(u128, u128)> {
     Ok((quotient, remainder))
 }
 
-/// floor(a × b ÷ d) for d > 0, with the product computed exactly.
 pub fn mul_div(a: u128, b: u128, d: u128) -> MathResult<u128> {
     let (high, low) = widening_mul(a, b);
     Ok(div_wide(high, low, d)?.0)
 }
 
-/// ceil(a × b ÷ d) for d > 0, with the product computed exactly.
 pub fn mul_div_up(a: u128, b: u128, d: u128) -> MathResult<u128> {
     let (high, low) = widening_mul(a, b);
     let (quotient, remainder) = div_wide(high, low, d)?;
     add(quotient, u128::from(remainder != 0))
 }
 
-/// floor(a × b ÷ d) for any a, b ≥ 0 and d > 0, rounding toward −∞.
+// Round toward negative infinity, including fractional losses.
 pub fn mul_div_floor(a: i128, b: u128, d: u128) -> MathResult<i128> {
     if a < 0 {
         let magnitude = mul_div_up(a.unsigned_abs(), b, d)?;
@@ -202,13 +185,11 @@ pub fn mul_div_floor(a: i128, b: u128, d: u128) -> MathResult<i128> {
     }
 }
 
-/// a × b ÷ d truncated toward zero, for any a, b ≥ 0 and d > 0.
 pub fn mul_div_truncating(a: i128, b: u128, d: u128) -> MathResult<i128> {
     let magnitude = signed(mul_div(a.unsigned_abs(), b, d)?)?;
     Ok(if a < 0 { -magnitude } else { magnitude })
 }
 
-/// floor(√n) by Newton's method from x = n.
 pub fn sqrt(n: u128) -> u128 {
     if n < 2 {
         return n;
@@ -222,7 +203,6 @@ pub fn sqrt(n: u128) -> u128 {
     x
 }
 
-/// ceil(√n)
 pub fn sqrt_up(n: u128) -> u128 {
     let root = sqrt(n);
     if root * root == n {
@@ -232,12 +212,10 @@ pub fn sqrt_up(n: u128) -> u128 {
     }
 }
 
-/// floor(√x) of a SCALE value, as a SCALE value.
 pub fn sqrt_scaled(x: u128) -> MathResult<u128> {
     Ok(sqrt(mul(x, SCALE)?))
 }
 
-/// ceil(√x) of a SCALE value, as a SCALE value.
 pub fn sqrt_scaled_up(x: u128) -> MathResult<u128> {
     Ok(sqrt_up(mul(x, SCALE)?))
 }
@@ -254,12 +232,10 @@ pub fn scaled_to_price_down(value: u128) -> u128 {
     value / PRICE_TO_SCALE
 }
 
-/// amount × bps ÷ 10,000, rounded up.
 pub fn bps_of_up(amount: u128, bps: u128) -> MathResult<u128> {
     mul_div_up(amount, bps, BPS)
 }
 
-/// amount × bps ÷ 10,000, rounded down.
 pub fn bps_of(amount: u128, bps: u128) -> MathResult<u128> {
     mul_div(amount, bps, BPS)
 }

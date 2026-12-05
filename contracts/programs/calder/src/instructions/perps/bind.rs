@@ -9,25 +9,29 @@ use super::{
 };
 use crate::errors::CalderError;
 use crate::events::PositionBound;
+use crate::instructions::keeper::mark::{mark_perp, MarkPools};
 use crate::instructions::{require_app_approval, signed_message, SignedMessage};
 use crate::math::capacity::effective_ratio;
 use crate::math::fees::trading_fee;
 use crate::math::risk::{cap_price, perp_bind_refusal, quantity_of, reserve_of};
 use crate::math::spread::{feed_net_cap_refusal, open_price, skew_spread, slippage_refusal, worst_fill_price};
 use crate::math::{add, add_u64, to_u64, SCALE};
-use crate::state::{App, AppAuthorization, Feed, Fill, PerpMarket, Position, Protocol, SharedReserve, Vault, COVER_SEED};
+use crate::state::{
+    App, AppAuthorization, Backing, Feed, Fill, PerpMarket, Position, Protocol, SharedReserve, Vault, COVER_SEED,
+};
 
 #[derive(Accounts)]
 #[instruction(order: PerpOrder)]
 pub struct BindPosition<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
-    /// A program-id app's app address, which approves the bind by signing it (section 15).
     pub app_address: Option<Signer<'info>>,
     #[account(seeds = [Protocol::SEED], bump = protocol.bump)]
     pub protocol: Box<Account<'info, Protocol>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut, has_one = app @ CalderError::InvalidAccount, has_one = feed @ CalderError::InvalidAccount)]
     pub market: Box<Account<'info, PerpMarket>>,
     #[account(mut)]
@@ -38,7 +42,6 @@ pub struct BindPosition<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
     #[account(address = vault.usdc_mint @ CalderError::InvalidAccount)]
     pub usdc_mint: Box<Account<'info, Mint>>,
-    /// Created here; an existing cover at this address means its authorization was already used.
     #[account(
         init_if_needed,
         payer = owner,
@@ -69,16 +72,13 @@ pub struct BindPosition<'info> {
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
     pub vault_tokens: Box<Account<'info, TokenAccount>>,
     pub price_update: Box<Account<'info, PriceUpdateV2>>,
-    /// CHECK: the instructions sysvar, read for a backend-signer app's Ed25519 signature.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
-/// Section 15: a program-id app approves by signing with its app address; a backend signer signs
-/// the order's terms, whether it approves auto-renewal, and an expiry. An order asking for
-/// auto-renewal that the approval doesn't approve is Unauthorized.
 fn approve_bind(accounts: &BindPosition, order: &PerpOrder, approval: Option<BindApproval>, now: i64) -> Result<()> {
     let signed = match accounts.app.authorization {
         AppAuthorization::Program(_) => None,
@@ -102,9 +102,6 @@ fn approve_bind(accounts: &BindPosition, order: &PerpOrder, approval: Option<Bin
     require_app_approval(&accounts.app, accounts.app_address.as_deref(), &accounts.instructions, signed, now)
 }
 
-/// Section 7: opens a perp cover. It prices the position from Pyth with the confidence band and the
-/// skew spread (section 7.1), sets its reserve aside and checks every cap (section 11) before the
-/// trader's collateral moves into the cover, with the opening fees paid on top (section 13).
 pub fn bind_position(ctx: Context<BindPosition>, order: PerpOrder, approval: Option<BindApproval>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let (position_bump, escrow_bump, fill_bump) = (ctx.bumps.position, ctx.bumps.escrow, ctx.bumps.fill);
@@ -168,6 +165,8 @@ pub fn bind_position(ctx: Context<BindPosition>, order: PerpOrder, approval: Opt
     tokens.pay_from_owner(&owner, &tokens.vault_tokens, fees)?;
     accounts.app.credit_fees(&mut accounts.vault, ratio, calder_fee)?;
     accounts.app.fees_owed = add_u64(accounts.app.fees_owed, app_fee)?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_perp(&mut accounts.market, accounts.feed.tier, oracle.price, false, pools, now)?;
 
     let (position_key, market_key, app_key) = (accounts.position.key(), accounts.market.key(), accounts.app.key());
     accounts.position.set_inner(Position {

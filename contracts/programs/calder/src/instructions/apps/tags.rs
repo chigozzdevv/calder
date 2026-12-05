@@ -8,9 +8,7 @@ use crate::math::add;
 use crate::math::risk::GroupKey;
 use crate::state::{EventMarket, Protocol, RiskGroup, SharedReserve};
 
-/// The claim book groups an instruction touches (sections 8.6 and 9.3), passed as writable
-/// remaining accounts in any order: the group of every key it names, every group those lead to
-/// through `merged_into`, and, for a key whose group doesn't exist yet, its empty address.
+// Pass writable accounts for each key, its merge chain, and any group address to initialize.
 pub(crate) struct Groups<'a, 'info> {
     accounts: &'a [AccountInfo<'info>],
     loaded: Vec<(usize, RiskGroup)>,
@@ -37,7 +35,6 @@ impl<'a, 'info> Groups<'a, 'info> {
         self.position(key).ok_or_else(|| error!(CalderError::InvalidAccount))
     }
 
-    /// Creates the group of `key` at its address among the passed accounts if it doesn't exist.
     pub(crate) fn ensure(&mut self, key: GroupKey, payer: &AccountInfo<'info>, system: &AccountInfo<'info>) -> Result<()> {
         if self.position(key).is_some() {
             return Ok(());
@@ -52,7 +49,6 @@ impl<'a, 'info> Groups<'a, 'info> {
         Ok(())
     }
 
-    /// The group the group of `key` now belongs to, following `merged_into`.
     pub(crate) fn root_of(&self, key: GroupKey) -> Result<GroupKey> {
         let mut current = key;
         for _ in 0..=self.loaded.len() {
@@ -64,10 +60,7 @@ impl<'a, 'info> Groups<'a, 'info> {
         err!(CalderError::InvalidAccount)
     }
 
-    /// Section 9.3: joins every group `keys` lead to into the one with the smallest key (an asset
-    /// class sorts before every tag). Each merged group moves its deviation and units into it, the
-    /// claim book's sums replace both, and every group on the way points straight at it. Two asset
-    /// classes never merge, so a listing that would join them is refused.
+    // Merge into the smallest key without combining two asset-class groups.
     pub(crate) fn join(&mut self, keys: &[GroupKey], reserve: &mut SharedReserve) -> Result<GroupKey> {
         let mut roots: Vec<GroupKey> = Vec::with_capacity(keys.len());
         for key in keys {
@@ -126,8 +119,6 @@ impl<'a, 'info> Groups<'a, 'info> {
     }
 }
 
-/// Correlation tags a listing adds: at least one, none zero or already on the market, and at most
-/// eight on the market in all.
 pub(crate) fn tags_valid(existing: &[[u8; 32]], added: &[[u8; 32]]) -> bool {
     !added.is_empty()
         && existing.len() + added.len() <= EventMarket::MAX_TAGS
@@ -137,13 +128,10 @@ pub(crate) fn tags_valid(existing: &[[u8; 32]], added: &[[u8; 32]]) -> bool {
             .all(|(index, tag)| *tag != [0u8; 32] && !existing.contains(tag) && !added[..index].contains(tag))
 }
 
-/// What the listing service signs to add tags to a listed event market (section 9.3). The signed
-/// message is `signed_message(b"tags", &addition)`.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct TagAddition {
     pub market: Pubkey,
     pub tags: Vec<[u8; 32]>,
-    /// The last Unix time the signature can be used.
     pub expires_at: i64,
 }
 
@@ -157,15 +145,12 @@ pub struct AddTags<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
     #[account(mut)]
     pub market: Box<Account<'info, EventMarket>>,
-    /// CHECK: the instructions sysvar, read for the listing service's Ed25519 signature.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
 }
 
-/// Section 9.3: adds correlation tags the listing service signed to a listed market. Tags are never
-/// removed; the market's group and each new tag's group join into one, which lowers capacity.
-/// Anyone can send a signed addition. The remaining accounts are the groups, as for `Groups`.
 pub fn add_tags<'info>(ctx: Context<'_, '_, '_, 'info, AddTags<'info>>, addition: TagAddition) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = &mut *ctx.accounts;

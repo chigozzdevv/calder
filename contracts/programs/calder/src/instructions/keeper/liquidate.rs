@@ -4,13 +4,14 @@ use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 use crate::errors::CalderError;
 use crate::events::PositionLiquidated;
+use crate::instructions::keeper::mark::{mark_perp, MarkPools};
 use crate::instructions::perps::{
     borrow_owed, closing_portion, closing_price, perp_limits, settle_portion, CoverTokens, PerpTerms,
 };
 use crate::math::risk::{equity, is_liquidatable, pnl};
 use crate::math::waterfall::liquidate;
 use crate::math::{to_i64, to_u64};
-use crate::state::{App, Feed, PerpMarket, Position, SharedReserve, Vault};
+use crate::state::{App, Backing, Feed, PerpMarket, Position, SharedReserve, Vault};
 
 #[derive(Accounts)]
 pub struct LiquidatePosition<'info> {
@@ -24,6 +25,8 @@ pub struct LiquidatePosition<'info> {
     pub position: Box<Account<'info, Position>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut)]
     pub market: Box<Account<'info, PerpMarket>>,
     #[account(mut)]
@@ -34,12 +37,11 @@ pub struct LiquidatePosition<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
     #[account(mut, seeds = [Position::ESCROW_SEED, position.key().as_ref()], bump = position.escrow_bump)]
     pub escrow: Box<Account<'info, TokenAccount>>,
-    /// CHECK: the position's owner, who receives what is left of the collateral and the cover's rent.
+    /// CHECK: Address constrained to the position owner.
     #[account(mut, address = position.owner @ CalderError::InvalidAccount)]
     pub owner: UncheckedAccount<'info>,
     #[account(mut, token::mint = vault.usdc_mint, token::authority = owner)]
     pub owner_usdc: Box<Account<'info, TokenAccount>>,
-    /// Receives the liquidation fee.
     #[account(mut, token::mint = vault.usdc_mint)]
     pub liquidator_usdc: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
@@ -48,12 +50,6 @@ pub struct LiquidatePosition<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 7.4: anyone liquidates a position whose equity at the closing price, counting its borrow
-/// fees owed, is at or below maintenance margin (NotTriggered otherwise). The whole position
-/// closes: borrow fees come from the collateral first, then the loss, then the liquidator's 0.5% of
-/// size capped at what is left, which replaces the closing fees, and the rest returns to the owner.
-/// A loss beyond the collateral is income that never arrived (section 12.5). Liquidations wait
-/// while the market is closed.
 pub fn liquidate_position(ctx: Context<LiquidatePosition>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -82,6 +78,8 @@ pub fn liquidate_position(ctx: Context<LiquidatePosition>) -> Result<()> {
         &portion,
         &settlement,
     )?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_perp(&mut accounts.market, accounts.feed.tier, oracle.price, false, pools, now)?;
     let tokens = CoverTokens {
         token_program: accounts.token_program.to_account_info(),
         escrow: accounts.escrow.to_account_info(),

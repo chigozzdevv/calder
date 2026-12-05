@@ -243,6 +243,22 @@ pub mod calder {
         instructions::keeper::renew::auto_renew_position(ctx)
     }
 
+    pub fn mark_perp_market(ctx: Context<MarkPerpMarket>) -> Result<()> {
+        instructions::keeper::mark::mark_perp_market(ctx)
+    }
+
+    pub fn mark_binary_market(ctx: Context<MarkBinaryMarket>) -> Result<()> {
+        instructions::keeper::mark::mark_binary_market(ctx)
+    }
+
+    pub fn mark_event_market<'info>(
+        ctx: Context<'_, '_, '_, 'info, MarkEventMarket<'info>>,
+        update: SignedUpdate,
+        second_update: Option<SignedUpdate>,
+    ) -> Result<()> {
+        instructions::keeper::mark::mark_event_market(ctx, update, second_update)
+    }
+
     pub fn top_up_claim_book(ctx: Context<TopUpClaimBook>) -> Result<()> {
         instructions::keeper::topup::top_up_claim_book(ctx)
     }

@@ -14,7 +14,6 @@ use crate::state::{
     MarketCapacity, MarketKind, PerpMarket, PerpSide, Protocol, SharedReserve, Venue, MARKET_SEED,
 };
 
-/// A registry feed approved for new markets; any other account is refused with FeedNotApproved.
 fn approved_feed(account: &AccountInfo) -> Result<Box<Feed>> {
     let feed = load::<Feed>(account).map_err(|_| error!(CalderError::FeedNotApproved))?;
     require!(feed.approved, CalderError::FeedNotApproved);
@@ -33,7 +32,7 @@ pub struct CreatePerpMarket<'info> {
     pub authority: Signer<'info>,
     #[account(mut, has_one = authority @ CalderError::Unauthorized)]
     pub app: Box<Account<'info, App>>,
-    /// CHECK: read in the handler, so an account outside the registry is refused with FeedNotApproved.
+    /// CHECK: The handler verifies the feed is in the registry.
     pub feed: UncheckedAccount<'info>,
     #[account(
         init,
@@ -46,8 +45,6 @@ pub struct CreatePerpMarket<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 6.5: a perp market on a registry feed, with max leverage at or below the tier's and max
-/// move at or below the feed's max move limit.
 pub fn create_perp_market(ctx: Context<CreatePerpMarket>, max_leverage: u64, max_move_bps: u64) -> Result<()> {
     let feed = approved_feed(&ctx.accounts.feed)?;
     require!(max_move_bps > 0, CalderError::InvalidAmount);
@@ -82,7 +79,7 @@ pub struct CreateBinaryMarket<'info> {
     pub authority: Signer<'info>,
     #[account(mut, has_one = authority @ CalderError::Unauthorized)]
     pub app: Box<Account<'info, App>>,
-    /// CHECK: read in the handler, so an account outside the registry is refused with FeedNotApproved.
+    /// CHECK: The handler verifies the feed is in the registry.
     pub feed: UncheckedAccount<'info>,
     #[account(
         init_if_needed,
@@ -92,7 +89,7 @@ pub struct CreateBinaryMarket<'info> {
         bump
     )]
     pub unit: Box<Account<'info, BinaryUnit>>,
-    /// CHECK: the feed's asset-class group in the claim book, created by the handler on first use.
+    /// CHECK: The handler derives and checks the asset-class group PDA.
     #[account(mut)]
     pub group: UncheckedAccount<'info>,
     #[account(
@@ -106,9 +103,6 @@ pub struct CreateBinaryMarket<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 6.5 and 8.9: a binary on a registry feed, expiring at least 15 minutes after creation
-/// and inside the feed's trading hours. Binaries on one feed with one expiry, across every app,
-/// share one unit of at most eight strikes.
 pub fn create_binary_market(ctx: Context<CreateBinaryMarket>, strike: u64, direction: Direction, expires_at: i64) -> Result<()> {
     let feed = approved_feed(&ctx.accounts.feed)?;
     require!(strike > 0, CalderError::InvalidAmount);
@@ -163,10 +157,6 @@ pub fn create_binary_market(ctx: Context<CreateBinaryMarket>, strike: u64, direc
     Ok(())
 }
 
-/// What the listing service signs for an event market after its listing check (section 9.1): the
-/// app it lists for, the market's source and category, the venue's close, Calder's trading close
-/// (section 9.5), its correlation tags and, for a market on the price of a listed asset, that
-/// asset's class (section 9.3). The signed message is `signed_message(b"listing", &listing)`.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct Listing {
     pub app: Pubkey,
@@ -177,7 +167,6 @@ pub struct Listing {
     pub closes_at: i64,
     pub tags: Vec<[u8; 32]>,
     pub asset_class: Option<AssetClass>,
-    /// The last Unix time the signature can be used.
     pub expires_at: i64,
 }
 
@@ -191,9 +180,9 @@ pub struct CreateEventMarket<'info> {
     pub protocol: Account<'info, Protocol>,
     #[account(mut, seeds = [SharedReserve::SEED], bump = shared_reserve.bump)]
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
-    /// CHECK: read in the handler, so a venue outside the registry is refused with EventNotApproved.
+    /// CHECK: The handler verifies the venue registry entry.
     pub venue: UncheckedAccount<'info>,
-    /// CHECK: read in the handler, so a category outside the registry is refused with EventNotApproved.
+    /// CHECK: The handler verifies the category registry entry.
     pub category: UncheckedAccount<'info>,
     #[account(
         init,
@@ -203,16 +192,12 @@ pub struct CreateEventMarket<'info> {
         bump
     )]
     pub market: Box<Account<'info, EventMarket>>,
-    /// CHECK: the instructions sysvar, read for the listing service's Ed25519 signature.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 6.5 and 9.1: an event market mirroring one venue market, created only with a listing
-/// the listing service signed for this app, on an approved venue and category. Its tags' groups,
-/// and the asset class's group for a market on a listed asset's price, join into the market's
-/// group. The remaining accounts are the groups, as for `Groups`.
 pub fn create_event_market<'info>(ctx: Context<'_, '_, '_, 'info, CreateEventMarket<'info>>, listing: Listing) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.market;

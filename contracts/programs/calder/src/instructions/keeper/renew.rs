@@ -4,10 +4,11 @@ use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 
 use crate::constants::AUTO_RENEW_REWARD;
 use crate::errors::CalderError;
+use crate::instructions::keeper::mark::{mark_perp, MarkPools};
 use crate::instructions::perps::renew::{renew_cover, renewal_refusal, RenewalKeeper, Renewing};
 use crate::instructions::perps::{closing_price, perp_limits, CoverTokens};
 use crate::math::risk::auto_renew_due;
-use crate::state::{App, Feed, PerpMarket, Position, Protocol, SharedReserve, Vault};
+use crate::state::{App, Backing, Feed, PerpMarket, Position, Protocol, SharedReserve, Vault};
 
 #[derive(Accounts)]
 pub struct AutoRenewPosition<'info> {
@@ -23,6 +24,8 @@ pub struct AutoRenewPosition<'info> {
     pub position: Box<Account<'info, Position>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut)]
     pub market: Box<Account<'info, PerpMarket>>,
     #[account(mut)]
@@ -35,7 +38,6 @@ pub struct AutoRenewPosition<'info> {
     pub escrow: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = vault.usdc_mint, token::authority = position.owner)]
     pub owner_usdc: Box<Account<'info, TokenAccount>>,
-    /// Receives the auto-renewal reward.
     #[account(mut, token::mint = vault.usdc_mint)]
     pub keeper_usdc: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
@@ -44,10 +46,6 @@ pub struct AutoRenewPosition<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 7.6: anyone renews a position with auto-renewal on, whose standing approval came with
-/// its bind or a later turn-on (Unauthorized without it), once its closing price is 80% of the way
-/// from entry to the cap price (NotTriggered before), and takes the fixed auto-renewal reward from
-/// the profit. Every check of a manual renewal applies.
 pub fn auto_renew_position(ctx: Context<AutoRenewPosition>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -84,5 +82,7 @@ pub fn auto_renew_position(ctx: Context<AutoRenewPosition>) -> Result<()> {
         shared_reserve: &accounts.shared_reserve,
         app: &mut accounts.app,
     };
-    renew_cover(renewing, exit_price, vault_value, now, Some(keeper))
+    renew_cover(renewing, exit_price, vault_value, now, Some(keeper))?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_perp(&mut accounts.market, accounts.feed.tier, oracle.price, false, pools, now)
 }

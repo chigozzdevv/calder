@@ -11,8 +11,6 @@ use crate::instructions::pay_from_vault;
 use crate::program::Calder;
 use crate::state::{Bond, Change, ChangeAction, MarkTotals, Protocol, SharedReserve, Vault, WithdrawalQueue};
 
-/// The role holders named at initialization (section 17.1). Each changes later only through the
-/// timelock.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug)]
 pub struct ProtocolRoles {
     pub admin: Pubkey,
@@ -34,19 +32,17 @@ pub struct InitializeProtocol<'info> {
     pub protocol: Account<'info, Protocol>,
     #[account(init, payer = deployer, space = 8 + SharedReserve::INIT_SPACE, seeds = [SharedReserve::SEED], bump)]
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
-    /// CHECK: the network's USDC mint; testnet builds create their 6-decimal stand-in here.
-    #[account(mut, address = usdc_mint() @ CalderError::InvalidAccount)]
+    /// CHECK: Address constrained to the network’s USDC mint.
+    #[account(mut, address = crate::constants::usdc_mint() @ CalderError::InvalidAccount)]
     pub usdc_mint: UncheckedAccount<'info>,
-    /// CHECK: the upgradeable loader.
+    /// CHECK: Address constrained to the upgradeable loader.
     #[account(address = bpf_loader_upgradeable::ID @ CalderError::InvalidAccount)]
     pub loader: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
-/// One-time setup by the program's upgrade authority: the roles, the claim book's shared reserve,
-/// and the hand-over of the upgrade authority to the protocol account, so every later upgrade runs
-/// through the timelock (section 17.1).
+// The protocol PDA becomes upgrade authority so future upgrades use the timelock.
 pub fn initialize_protocol(ctx: Context<InitializeProtocol>, roles: ProtocolRoles) -> Result<()> {
     for role in [roles.admin, roles.guardian, roles.council, roles.listing_signer, roles.volatility_publisher] {
         require_keys_neq!(role, Pubkey::default(), CalderError::InvalidAccount);
@@ -94,8 +90,6 @@ pub fn initialize_protocol(ctx: Context<InitializeProtocol>, roles: ProtocolRole
     Ok(())
 }
 
-/// Testnet has no Circle USDC, so the testnet build creates a 6-decimal stand-in mint at its
-/// program-derived address, with the admin as mint authority.
 #[cfg(feature = "testnet")]
 fn create_usdc_stand_in(accounts: &InitializeProtocol, admin: &Pubkey) -> Result<()> {
     use crate::constants::USDC_MINT_SEED;
@@ -128,7 +122,7 @@ pub struct InitializeVault<'info> {
     #[account(init, payer = payer, space = 8 + Vault::INIT_SPACE, seeds = [Vault::SEED], bump)]
     pub vault: Box<Account<'info, Vault>>,
     #[account(
-        address = usdc_mint() @ CalderError::InvalidAccount,
+        address = crate::constants::usdc_mint() @ CalderError::InvalidAccount,
         constraint = usdc_mint.decimals == USDC_DECIMALS @ CalderError::InvalidAccount
     )]
     pub usdc_mint: Box<Account<'info, Mint>>,
@@ -151,10 +145,6 @@ pub struct InitializeVault<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// One-time setup of the vault (sections 7.5 and 14.1): its USDC account, the vault share mint (a
-/// standard SPL token), the account holding shares in withdrawal requests, and the account holding
-/// relayer, resolver and dispute bonds apart from LP money. Every address is fixed, so anyone can
-/// pay for it once the protocol exists.
 pub fn initialize_vault(ctx: Context<InitializeVault>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.vault;
@@ -188,8 +178,6 @@ pub struct ExecuteRoleChange<'info> {
     pub change: Box<Account<'info, Change>>,
 }
 
-/// Section 17.1: replaces a role holder after the timelock. A new guardian clears any cancelled
-/// guardian-seat change, since the re-queue rule limits the guardian that cancelled it.
 pub fn execute_role_change(ctx: Context<ExecuteRoleChange>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -223,7 +211,6 @@ pub struct CollectProtocolFees<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 12.2: pays out the protocol's 10% of fees, which accrue in the vault until collected.
 pub fn collect_protocol_fees(ctx: Context<CollectProtocolFees>) -> Result<()> {
     let accounts = ctx.accounts;
     let amount = accounts.vault.protocol_fees;

@@ -10,15 +10,11 @@ use crate::math::to_u64;
 use crate::math::waterfall::after_haircut;
 use crate::state::{BinaryMarket, Claim, EventMarket, EventPhase, Resolution, Vault};
 
-/// What a market pays its claims once it is over: its settlement, or their cost when it was voided
-/// (sections 8.9, 9.7 and 9.8).
 enum Redemption {
     Settled(Resolution),
     Void,
 }
 
-/// A binary has settled once its resolution is set; an event market once it is settled or void.
-/// Anything else is NotSettled.
 fn redemption(market: &AccountInfo) -> Result<Redemption> {
     let is_binary = market.try_borrow_data()?.starts_with(BinaryMarket::DISCRIMINATOR);
     if is_binary {
@@ -44,7 +40,7 @@ pub struct RedeemClaim<'info> {
         has_one = market @ CalderError::InvalidAccount
     )]
     pub claim: Box<Account<'info, Claim>>,
-    /// CHECK: the claim's market, a binary or an event market, read in the handler.
+    /// CHECK: The handler checks the claim’s market and deserializes its type.
     pub market: UncheckedAccount<'info>,
     #[account(seeds = [Vault::SEED], bump = vault.bump)]
     pub vault: Box<Account<'info, Vault>>,
@@ -55,11 +51,6 @@ pub struct RedeemClaim<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Sections 8.10 and 9.9: after settlement each share receives its outcome's part of 1 USDC (all of
-/// it for the winning side, the split fraction otherwise), less the pro-rata cut set at settlement
-/// when the book wasn't fully locked; claims on a void market receive their cost. Settlement has
-/// already booked the market's result, so the payout comes from the vault's token account with no
-/// fee. The cover closes and its rent returns to the owner.
 pub fn redeem_claim(ctx: Context<RedeemClaim>) -> Result<()> {
     let accounts = ctx.accounts;
     let claim = &accounts.claim;

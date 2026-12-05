@@ -1,7 +1,5 @@
 use anchor_lang::prelude::*;
 
-/// An approved primary venue (section 6.4), for example "polymarket" or "kalshi".
-/// Seeds: ["venue", name].
 #[account]
 #[derive(InitSpace)]
 pub struct Venue {
@@ -16,7 +14,6 @@ impl Venue {
     pub const MAX_NAME_LEN: usize = 16;
 }
 
-/// An event category (section 9.2), approved or refused. Seeds: ["category", name].
 #[account]
 #[derive(InitSpace)]
 pub struct Category {

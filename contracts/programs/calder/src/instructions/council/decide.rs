@@ -20,7 +20,6 @@ pub struct DecideDispute<'info> {
     pub market: Box<Account<'info, EventMarket>>,
     #[account(mut, seeds = [Dispute::SEED, market.key().as_ref()], bump = dispute.bump)]
     pub dispute: Box<Account<'info, Dispute>>,
-    /// The bond of the resolver whose result is disputed.
     #[account(
         mut,
         seeds = [Bond::SEED, Bond::role_seed(BondRole::Resolver), dispute.resolver.as_ref()],
@@ -31,7 +30,6 @@ pub struct DecideDispute<'info> {
     pub bond_tokens: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = bond_tokens.mint, token::authority = dispute.disputer)]
     pub disputer_usdc: Box<Account<'info, TokenAccount>>,
-    /// A USDC account of the wallet that posted the resolver's bond.
     #[account(mut, token::mint = bond_tokens.mint, token::authority = resolver_bond.owner)]
     pub resolver_usdc: Box<Account<'info, TokenAccount>>,
     #[account(mut)]
@@ -45,11 +43,6 @@ pub struct DecideDispute<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Sections 9.7 and 17.1: the council checks a disputed result against the venue's published
-/// result and the market settles on the venue's result, or is voided when the venue voided it. A
-/// posted result that differs from it upholds the dispute: the resolver's bond is cut and paid to
-/// the disputer with the dispute bond returned. Otherwise the dispute bond goes to the resolver.
-/// The remaining accounts are the market's claim book groups, as for `settle_event_market`.
 pub fn decide_dispute<'info>(
     ctx: Context<'_, '_, '_, 'info, DecideDispute<'info>>,
     venue_result: EventResult,

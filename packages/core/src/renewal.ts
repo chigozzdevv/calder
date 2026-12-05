@@ -11,17 +11,13 @@ export interface RenewalInput {
   collateral: bigint;
   entryPrice: bigint;
   reserve: bigint;
-  /** The closing price at renewal, which becomes the new entry price. */
   closingPrice: bigint;
-  /** The market's max move for new positions (at most the feed's current limit). */
   maxMoveBps: bigint;
   maxLeverage: bigint;
   borrowOwed: bigint;
   calderFeeBps: bigint;
   appFeeBps: bigint;
-  /** The flow fee multiplier on Calder's fee, SCALE when the flow score is off. */
   feeMultiplier: bigint;
-  /** The auto-renewal reward, or 0 for a manual renewal. */
   keeperReward: bigint;
 }
 
@@ -39,15 +35,9 @@ export interface Renewal {
   appFee: bigint;
   borrowFees: bigint;
   keeperReward: bigint;
-  /** Paid to the owner: the profit less the top-up (or plus the released collateral), borrow fees, the renewal fee and the reward. */
   payout: bigint;
 }
 
-/**
- * Section 7.6: restarts the position at the closing price with the same quantity and the leverage
- * it has just before renewal. New size and new collateral round up.
- * Capacity, reduce-only and the pause are checked by the caller.
- */
 export function renew(input: RenewalInput): Checked<Renewal> {
   if (input.size > input.maxLeverage * input.collateral) return { ok: false, reason: "LeverageTooHigh" };
   const profit = pnl(input.side, input.quantity, input.entryPrice, input.closingPrice, input.reserve);
@@ -80,7 +70,6 @@ export function renew(input: RenewalInput): Checked<Renewal> {
   };
 }
 
-/** The closing price at which a keeper renews: 80% of the way from entry to the cap price, rounded away from entry. */
 export function autoRenewPrice(side: Side, entryPrice: bigint, cap: bigint): bigint {
   const distance = side === "long" ? cap - entryPrice : entryPrice - cap;
   const trigger = mulDivUp(distance, PROTOCOL.autoRenewTriggerBps, BPS);

@@ -503,7 +503,7 @@ function field(expected: Json, path: string): string {
   return value;
 }
 
-/** The exact value, read at `scale` decimals, is within the tolerance (by default half a unit of the figure's last digit) of the spec's figure. */
+// Default tolerance is half a unit in the last displayed digit.
 function roundsToFigure(exact: bigint, figure: SpecFigure): boolean {
   const target = digits(figure.figure);
   const tolerance = figure.tolerance === undefined ? null : digits(figure.tolerance);

@@ -12,10 +12,6 @@ pub struct TopUpClaimBook<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
 }
 
-/// Sections 8.7 and 16: while the claim book fails its bound, anyone moves free LP capital (LP
-/// capital outside every feed's net worst case and the shared reserve already held) into the shared
-/// reserve, as much as the book needs to pass. NotTriggered when the book passes or no free LP
-/// capital is left to move.
 pub fn top_up_claim_book(ctx: Context<TopUpClaimBook>) -> Result<()> {
     let accounts = ctx.accounts;
     require!(accounts.shared_reserve.failing(), CalderError::NotTriggered);

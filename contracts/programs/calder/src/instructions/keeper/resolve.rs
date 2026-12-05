@@ -20,9 +20,6 @@ pub struct ResolverPost<'info> {
     pub market: Box<Account<'info, EventMarket>>,
 }
 
-/// Sections 9.7 and 16: results and venue changes come only from a resolver key the registry
-/// approved whose bond holds at least the larger of 25,000 USDC or 0.5% of the vault. Unauthorized
-/// otherwise, so a resolver whose bond was cut posts again only once it bonds again.
 fn require_bonded_resolver(accounts: &ResolverPost, now: i64) -> Result<()> {
     require!(accounts.resolver.approved, CalderError::Unauthorized);
     let required = Bond::required(accounts.vault.value(now)?)?;
@@ -30,10 +27,6 @@ fn require_bonded_resolver(accounts: &ResolverPost, now: i64) -> Result<()> {
     Ok(())
 }
 
-/// Section 9.7: once the venue's result is final and the market's trading has closed, an approved,
-/// bonded resolver posts it: the fraction each `yes` share pays (all of 1 USDC on `yes`, none on
-/// `no`, the venue's fraction on a split), or void when the venue voided the market. The dispute
-/// window opens; until it ends anyone can dispute the result.
 pub fn post_result(ctx: Context<ResolverPost>, result: EventResult) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -48,10 +41,6 @@ pub fn post_result(ctx: Context<ResolverPost>, result: EventResult) -> Result<()
     Ok(())
 }
 
-/// Section 9.5: an approved, bonded resolver posts a change the venue made to the market's rules or
-/// close time, with the venue's new close time when it changed. Any change makes the market
-/// reduce-only until it settles. An earlier close moves Calder's trading close with it at once; a
-/// later one never extends it. The resolution timeouts count from the venue's new close.
 pub fn post_venue_change(ctx: Context<ResolverPost>, venue_closes_at: Option<i64>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;

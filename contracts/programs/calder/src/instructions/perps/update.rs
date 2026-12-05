@@ -9,19 +9,15 @@ use crate::state::{App, Position};
 #[derive(Accounts)]
 pub struct UpdatePosition<'info> {
     pub owner: Signer<'info>,
-    /// A program-id app's app address, which approves turning auto-renewal on by signing (section 15).
     pub app_address: Option<Signer<'info>>,
     #[account(mut, has_one = owner @ CalderError::NotOwner, has_one = app @ CalderError::InvalidAccount)]
     pub position: Box<Account<'info, Position>>,
     pub app: Box<Account<'info, App>>,
-    /// CHECK: the instructions sysvar, read for a backend-signer app's Ed25519 signature.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
 }
 
-/// Section 7.8: the owner changes a position's settings. Turning app closes off or on and turning
-/// auto-renewal off need no approval; turning auto-renewal on adds risk, so it needs the app's
-/// approval for the position, as a manual renewal does (section 15).
 pub fn update_position(
     ctx: Context<UpdatePosition>,
     settings: PositionSettings,

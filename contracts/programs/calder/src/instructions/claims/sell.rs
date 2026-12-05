@@ -11,6 +11,7 @@ use super::{
 use crate::errors::CalderError;
 use crate::events::ClaimSold;
 use crate::instructions::apps::tags::Groups;
+use crate::instructions::keeper::mark::{mark_binary, mark_event, MarkPools};
 use crate::instructions::{close_account, SignedUpdate};
 use crate::math::odds::{claim_proceeds, ClaimPrice};
 use crate::math::risk::GroupKey;
@@ -18,12 +19,10 @@ use crate::math::spread::slippage_refusal;
 use crate::math::waterfall::{claim_sale, ClaimSale};
 use crate::math::{sub, sub_u64, to_u64, MathResult, Outcome, TradeSide};
 use crate::state::{
-    App, BinaryMarket, BinaryUnit, Claim, ClaimTotals, EventMarket, Feed, Fill, FillTerms, MarketKind, Relayer,
-    RiskGroup, SharedReserve, Vault,
+    App, Backing, BinaryMarket, BinaryUnit, Claim, ClaimTotals, EventMarket, Feed, Fill, FillTerms, MarketKind,
+    Relayer, RiskGroup, SharedReserve, Vault,
 };
 
-/// What a sale pays (sections 8.10, 9.9, 12.4 and 13): proceeds of at least `min_proceeds`, with
-/// the fees taken out of them, paid first from the sold shares' own premium.
 struct Sale {
     shares: u128,
     proceeds: u128,
@@ -47,9 +46,6 @@ impl Sale {
         Ok(Self { shares: sold, proceeds, fees: rates.fees(proceeds, app)?.within(proceeds), released })
     }
 
-    /// Books the sale while its market's share of the lock still counts in its app's capacity
-    /// (section 12.2): the trading result through the app's ledger, then the fees, then the sold
-    /// shares and their premium out of the market and the claim book.
     fn book(
         &self,
         app: &mut App,
@@ -68,7 +64,6 @@ impl Sale {
         sub(self.proceeds, self.fees.total()?)
     }
 
-    /// The shares left in the cover, which keeps the cost of the shares still held.
     fn apply(&self, claim: &mut Claim) -> Result<()> {
         claim.shares = sub_u64(claim.shares, self.shares)?;
         claim.cost = to_u64(self.released.cost_remaining)?;
@@ -89,13 +84,14 @@ pub struct SellBinaryClaim<'info> {
     pub claim: Box<Account<'info, Claim>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut, has_one = feed @ CalderError::InvalidAccount, has_one = unit @ CalderError::InvalidAccount)]
     pub market: Box<Account<'info, BinaryMarket>>,
     #[account(mut)]
     pub feed: Box<Account<'info, Feed>>,
     #[account(mut)]
     pub unit: Box<Account<'info, BinaryUnit>>,
-    /// The claim book group of the unit's asset class.
     #[account(mut, constraint = group.key == GroupKey::AssetClass(unit.asset_class) @ CalderError::InvalidAccount)]
     pub group: Box<Account<'info, RiskGroup>>,
     #[account(mut, seeds = [Vault::SEED], bump = vault.bump)]
@@ -119,12 +115,6 @@ pub struct SellBinaryClaim<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 8.10: sells shares of a binary claim back before the pre-expiry cutoff at fair odds less
-/// the exposure and lag spreads, priced on-chain from Pyth after every strike of the unit is
-/// refreshed from that one price. It needs no app approval and works while the pause is on, the
-/// app is reduce-only or the book fails its bound. The proceeds are paid first from the sold
-/// shares' own premium and the rest through the app's loss order; the lock is recomputed and what
-/// the sale adds to it is set aside from free LP capital. The cover closes when no shares are left.
 pub fn sell_binary_claim(ctx: Context<SellBinaryClaim>, shares: u64, min_proceeds: u64) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let fill_bump = ctx.bumps.fill;
@@ -163,6 +153,9 @@ pub fn sell_binary_claim(ctx: Context<SellBinaryClaim>, shares: u64, min_proceed
     accounts.market.starting_capacity = next.starting_capacity;
     accounts.feed.binary_lp_allocation = move_allocation(accounts.feed.binary_lp_allocation, &previous, &next)?;
     set_aside(&accounts.vault, &mut accounts.shared_reserve, deficit_before)?;
+    let tier = accounts.feed.tier;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_binary(&mut accounts.market, &accounts.unit, tier, &pricing, false, pools, now)?;
 
     let tokens = ClaimTokens {
         token_program: accounts.token_program.to_account_info(),
@@ -222,9 +215,10 @@ pub struct SellEventClaim<'info> {
     pub claim: Box<Account<'info, Claim>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut)]
     pub market: Box<Account<'info, EventMarket>>,
-    /// The registry record of the relayer key that signed the update.
     pub relayer: Box<Account<'info, Relayer>>,
     #[account(mut, seeds = [Vault::SEED], bump = vault.bump)]
     pub vault: Box<Account<'info, Vault>>,
@@ -242,21 +236,13 @@ pub struct SellEventClaim<'info> {
     pub owner_usdc: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
     pub vault_tokens: Box<Account<'info, TokenAccount>>,
-    /// CHECK: the instructions sysvar, read for the relayer's Ed25519 signature.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
-/// Section 9.9: sells shares of an event claim back before trading close at the relayed bid for
-/// `yes` or 1 − ask for `no`, less the exposure spread, priced on-chain from the relayer's signed
-/// update, which must pass the trade rules and moves the market's reference. It needs no app
-/// approval and works while the pause is on, the market or app is reduce-only or the book fails its
-/// bound. The proceeds are paid first from the sold shares' own premium and the rest through the
-/// app's loss order; the lock is recomputed and what the sale adds to it is set aside from free LP
-/// capital. The cover closes when no shares are left. The remaining accounts are the claim book
-/// groups of the market's tags and every group they lead to, as for `Groups`.
 pub fn sell_event_claim<'info>(
     ctx: Context<'_, '_, '_, 'info, SellEventClaim<'info>>,
     shares: u64,
@@ -292,6 +278,8 @@ pub fn sell_event_claim<'info>(
     move_tag_allocations(&accounts.market, &mut groups, &previous, &next)?;
     set_aside(&accounts.vault, &mut accounts.shared_reserve, deficit_before)?;
     groups.save()?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_event(&mut accounts.market, &relayed, false, pools, now)?;
 
     let tokens = ClaimTokens {
         token_program: accounts.token_program.to_account_info(),

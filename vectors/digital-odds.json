@@ -3,15 +3,15 @@
   "description": "Sections 8.2 and 8.3 and the integer algorithms of units.ts. Values at 1e18 unless noted: sqrt is floor and ceil of an integer; sqrtScaled of a 1e18 value; ln and expNeg (e^−x); normalDensity φ and normalCdf N. d2 takes the price and strike as Pyth mantissas (exponent −8), σ annualized at 1e18 and seconds to expiry (years of 365 days), and returns d2 and the four fair odds. volatilityUpdateAllowed checks the feed bounds, 20% per update and 50% from 24 hours earlier.",
   "cases": [
     {
-      "name": "sqrt of a perfect square",
+      "name": "sqrt of the largest perfect square in u128",
       "source": "units.ts",
       "function": "sqrt",
       "input": {
-        "n": "152415787532388367504942236884722755800955129"
+        "n": "340282366920938463426481119284349108225"
       },
       "expected": {
-        "floor": "12345678901234567890123",
-        "ceil": "12345678901234567890123"
+        "floor": "18446744073709551615",
+        "ceil": "18446744073709551615"
       }
     },
     {

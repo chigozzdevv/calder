@@ -30,9 +30,6 @@ pub struct DisputeResult<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 9.7 and 16: within the dispute window anyone disputes a resolver's posted result by
-/// posting the 500 USDC dispute bond. The market becomes disputed until the resolution council
-/// checks the result against the venue's published one.
 pub fn dispute_result(ctx: Context<DisputeResult>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.dispute;

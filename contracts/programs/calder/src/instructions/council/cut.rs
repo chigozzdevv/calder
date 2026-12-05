@@ -16,7 +16,6 @@ pub struct CutRelayerBond<'info> {
     pub council: Signer<'info>,
     #[account(seeds = [Protocol::SEED], bump = protocol.bump, has_one = council @ CalderError::Unauthorized)]
     pub protocol: Box<Account<'info, Protocol>>,
-    /// The bond of the relayer key that signed the update.
     #[account(mut, constraint = bond.role == BondRole::Relayer @ CalderError::InvalidAccount)]
     pub bond: Box<Account<'info, Bond>>,
     #[account(mut, seeds = [Bond::TOKENS_SEED], bump)]
@@ -25,19 +24,12 @@ pub struct CutRelayerBond<'info> {
     pub vault: Box<Account<'info, Vault>>,
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
     pub vault_tokens: Box<Account<'info, TokenAccount>>,
-    /// CHECK: the instructions sysvar, read for the relayer's Ed25519 signature on the update.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
 }
 
-/// Sections 9.7 and 17.1: the council cuts a relayer's bond only on the checkable trigger. The
-/// transaction carries the relayer's own signed update again, with its Ed25519 signature
-/// (Unauthorized without it), and the highest and lowest prices the venue traded at within 5
-/// minutes either side of its readAt, or none when the venue had no trades then. The bond is cut
-/// only once that window is over and only if the signed bid was more than 2¢ above the highest
-/// trade or the signed ask more than 2¢ below the lowest (NotTriggered otherwise). The whole bond
-/// goes to LP capital, which bears what a wrong price costs beyond each app's backing.
 pub fn cut_relayer_bond(ctx: Context<CutRelayerBond>, update: SignedUpdate, trades: Option<VenueTrades>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;

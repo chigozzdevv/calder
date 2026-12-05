@@ -18,8 +18,6 @@ use crate::state::{
     Feed, Mark, MarketKind, Resolution, RiskGroup, SharedReserve, Vault,
 };
 
-/// What a claim market's settlement or void changes besides the market itself: its app's ledger and
-/// capacity, the marks of the app's backing pool and of the vault, LP capital and the claim book.
 pub(crate) struct Books<'a> {
     pub(crate) app: &'a mut App,
     pub(crate) backing: &'a mut Backing,
@@ -28,12 +26,6 @@ pub(crate) struct Books<'a> {
 }
 
 impl Books<'_> {
-    /// Sections 8.5, 12.3 and 12.4: books a settled market's result on its app's ledger while its
-    /// share of the lock still counts in the app's capacity (section 12.2). Free LP capital first
-    /// tops the shared reserve up toward the lock, so winners are cut only once the market's
-    /// premiums, its app's backing and fee reserve and the whole shared reserve can't pay them.
-    /// Returns the resolution and what the claims are paid, which stays in the vault's token
-    /// account for their redemption.
     fn book(&mut self, claims: &ClaimTotals, yes_fraction: u64, ratio: u128) -> Result<(Resolution, u128)> {
         let free = self.vault.free_capital(self.reserve)?;
         self.reserve.top_up(free)?;
@@ -52,7 +44,6 @@ impl Books<'_> {
         Ok((Resolution { yes_fraction, haircut: to_u64(settlement.haircut)? }, settlement.paid))
     }
 
-    /// Takes a market's claims and held premiums out of the claim book's sums.
     fn remove(&mut self, claims: &mut ClaimTotals) -> Result<()> {
         let (yes, no, premiums) =
             (u128::from(claims.yes_shares), u128::from(claims.no_shares), u128::from(claims.premiums));
@@ -60,9 +51,6 @@ impl Books<'_> {
         remove_claims(claims, self.reserve, Outcome::No, no, 0)
     }
 
-    /// Takes a market's share of the lock out of its app's capacity and its latest mark out of the
-    /// vault's and the backing pool's marks, since its result is now in the ledgers. Returns the
-    /// market's use of capacity after, which is none.
     fn release(&mut self, mark: &mut Mark, previous: &ShareUse, ratio: u128) -> Result<ShareUse> {
         self.vault.marks.remove(mark.marked_at, !mark.stale, &mark.lps)?;
         self.backing.marks.remove(mark.marked_at, !mark.stale, &mark.backers)?;
@@ -71,10 +59,7 @@ impl Books<'_> {
     }
 }
 
-/// Section 8.9: the window a Pyth TWAP update on the market's feed can settle it on, and its price.
-/// The receiver program writes TwapUpdate accounts only from fully verified updates; the window's
-/// end time, length and down slots are checked here, since get_twap_no_older_than checks only its
-/// age and length.
+// Check window alignment and missing slots in addition to the receiver’s checks.
 fn twap_window(market: &BinaryMarket, feed: &Feed, update: &TwapUpdate) -> Result<(u64, i64)> {
     let twap = &update.twap;
     require!(twap.feed_id == feed.pyth_feed_id && twap.exponent == feed.exponent, CalderError::InvalidAccount);
@@ -82,8 +67,6 @@ fn twap_window(market: &BinaryMarket, feed: &Feed, update: &TwapUpdate) -> Resul
     Ok((k, twap.price))
 }
 
-/// Section 8.9: a binary settles at once on the window ending at its expiry, or on the smallest
-/// fallback window posted once that window's challenge period is over.
 fn settlement_price(market: &BinaryMarket, feed: &Feed, update: Option<&TwapUpdate>, now: i64) -> Result<i64> {
     match update {
         Some(update) => {
@@ -99,9 +82,6 @@ fn settlement_price(market: &BinaryMarket, feed: &Feed, update: Option<&TwapUpda
     }
 }
 
-/// Sections 8.6 and 8.7: takes a settled binary's claims out of its unit and the claim book, and
-/// the unit's new terms into its asset class's group. The unit's other markets keep the odds they
-/// were last priced at until they settle on the same window.
 fn release_binary(
     market: &mut BinaryMarket,
     unit: &mut BinaryUnit,
@@ -128,8 +108,6 @@ fn release_binary(
     Ok(())
 }
 
-/// Section 8.7: takes a settled or void event market's claims out of the claim book, and its unit
-/// out of the group its last group now belongs to.
 fn release_event(market: &mut EventMarket, groups: &mut Groups, books: &mut Books) -> Result<()> {
     books.remove(&mut market.claims)?;
     let before = UnitRisk {
@@ -148,12 +126,6 @@ fn release_event(market: &mut EventMarket, groups: &mut Groups, books: &mut Book
     Ok(())
 }
 
-/// Sections 8.5, 9.7, 9.8 and 12.4: settles an event market on its venue's final result, or voids
-/// it. A settled market books its result on its app's ledger and pays its claims their outcome's
-/// fraction, less any pro-rata cut; a void market refunds its claims their cost from its held
-/// premiums, which never reach the app's backing or LPs. Either way the market leaves the claim
-/// book, its app's capacity and its tags' LP allocation, and what the lock change adds to the
-/// book's deficit is set aside from free LP capital.
 pub(crate) fn settle_event(
     market: &mut Account<'_, EventMarket>,
     books: &mut Books,
@@ -204,10 +176,7 @@ pub struct PostFallbackWindow<'info> {
     pub twap_update: Account<'info, TwapUpdate>,
 }
 
-/// Section 8.9: when no window ending at expiry passes the settlement checks, anyone posts a valid
-/// window ending at expiry + k × 60 seconds, k ≥ 1. The first one starts the challenge period;
-/// until it ends, a valid window with a smaller k replaces it, so the market settles on the
-/// smallest k posted. NotTriggered for a window that doesn't lower k or comes after the period.
+// During the challenge period, only an earlier valid fallback window can replace the current one.
 pub fn post_fallback_window(ctx: Context<PostFallbackWindow>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -244,24 +213,15 @@ pub struct SettleBinaryMarket<'info> {
     pub feed: Box<Account<'info, Feed>>,
     #[account(mut)]
     pub unit: Box<Account<'info, BinaryUnit>>,
-    /// The claim book group of the unit's asset class.
     #[account(mut, constraint = group.key == GroupKey::AssetClass(unit.asset_class) @ CalderError::InvalidAccount)]
     pub group: Box<Account<'info, RiskGroup>>,
     #[account(mut, seeds = [Vault::SEED], bump = vault.bump)]
     pub vault: Box<Account<'info, Vault>>,
     #[account(mut, seeds = [SharedReserve::SEED], bump = shared_reserve.bump)]
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
-    /// The window ending at expiry. Without it the market settles on its fallback window once the
-    /// challenge period is over.
     pub twap_update: Option<Account<'info, TwapUpdate>>,
 }
 
-/// Sections 8.9 and 12.4: settles an expired binary on the Pyth price averaged over the window
-/// ending at its expiry, or on its fallback window once the challenge period is over. `yes` pays 1
-/// USDC a share above the strike for "above" and below it for "below"; a price exactly at the
-/// strike pays `no`. The result is booked on the app's ledger, the market leaves the claim book,
-/// its app's capacity and its feed's binary LP allocation, and what the lock change adds to the
-/// book's deficit is set aside from free LP capital. Permissionless.
 pub fn settle_binary_market(ctx: Context<SettleBinaryMarket>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -312,10 +272,7 @@ pub struct SettleEventMarket<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
 }
 
-/// Section 9.7: once a resolver's posted result has passed its dispute window undisputed, anyone
-/// settles the market on it, or voids it when the venue voided the market. The remaining accounts,
-/// all writable, are the claim book groups of the market's tags and every group reachable from its
-/// stored group through `merged_into`, as for `Groups`.
+// Pass writable accounts for each market tag and every group in its merge chain.
 pub fn settle_event_market<'info>(ctx: Context<'_, '_, '_, 'info, SettleEventMarket<'info>>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = &mut *ctx.accounts;

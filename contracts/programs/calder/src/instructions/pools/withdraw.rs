@@ -28,8 +28,6 @@ pub struct RequestWithdrawal<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 14.1: locks vault shares in a queued request, paid at the share price when it is paid,
-/// once the LP withdrawal wait is over, and only if it would get at least `min_amount` USDC.
 pub fn request_withdrawal(ctx: Context<RequestWithdrawal>, shares: u64, min_amount: Option<u64>) -> Result<()> {
     require!(shares > 0 && ctx.accounts.owner_shares.amount >= shares, CalderError::InvalidAmount);
     let now = Clock::get()?.unix_timestamp;
@@ -71,8 +69,6 @@ pub struct RequestBackingWithdrawal<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 14.2: locks backing tokens in a queued request, after the backing withdrawal wait and
-/// only from backing not used by the app's open covers.
 pub fn request_backing_withdrawal(ctx: Context<RequestBackingWithdrawal>, tokens: u64, min_amount: Option<u64>) -> Result<()> {
     require!(tokens > 0 && ctx.accounts.owner_tokens.amount >= tokens, CalderError::InvalidAmount);
     let now = Clock::get()?.unix_timestamp;
@@ -112,7 +108,6 @@ pub struct CancelWithdrawal<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 14.1: the owner cancels a queued request and its shares are unlocked.
 pub fn cancel_withdrawal(ctx: Context<CancelWithdrawal>) -> Result<()> {
     let accounts = ctx.accounts;
     let bump = [accounts.vault.bump];
@@ -149,7 +144,6 @@ pub struct CancelBackingWithdrawal<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 14.2: the owner cancels a queued backing request and its tokens are unlocked.
 pub fn cancel_backing_withdrawal(ctx: Context<CancelBackingWithdrawal>) -> Result<()> {
     let accounts = ctx.accounts;
     let app = accounts.backing.app;

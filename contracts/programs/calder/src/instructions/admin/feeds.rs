@@ -6,7 +6,6 @@ use crate::errors::CalderError;
 use crate::math::netting::FeedNetting;
 use crate::state::{Change, ChangeAction, Feed, FeedListing, FeedUpdate, Protocol, TradingSchedule, Volatility};
 
-/// The registry terms a feed listing and a feed update share (sections 6.3, 7.1, 8.3 and 10.2).
 fn validate_terms(tier: Tier, schedule: &TradingSchedule, feed_net_cap_bps: u64, lowest: u64, highest: u64) -> Result<()> {
     require!(schedule.is_valid() && !schedule.sessions.is_empty(), CalderError::InvalidAmount);
     require!(
@@ -53,8 +52,6 @@ pub struct ExecuteFeedListing<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 6.3: adds a feed to the registry with its tier, schedule, typical daily move, feed net
-/// cap and volatility bounds, after the timelock.
 pub fn execute_feed_listing(ctx: Context<ExecuteFeedListing>, pyth_feed_id: [u8; 32]) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.feed;
@@ -99,8 +96,6 @@ pub struct ExecuteFeedUpdate<'info> {
     pub feed: Box<Account<'info, Feed>>,
 }
 
-/// Section 6.3: changes a listed feed's tier, schedule, feed net cap, volatility bounds or approval
-/// for new markets, after the timelock. A σ outside the new bounds moves to the nearest bound.
 pub fn execute_feed_update(ctx: Context<ExecuteFeedUpdate>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;

@@ -1,12 +1,8 @@
-//! The net worst case per feed (section 11.5).
-
 use anchor_lang::prelude::*;
 
 use super::{add, mul_div, mul_div_up, positive_part, signed, signed_add, signed_sub, MathResult, Side, SCALE};
 use crate::errors::CalderError;
 
-/// A feed's netting state. Quantities are at SCALE, entry prices Pyth mantissas, reserves USDC
-/// base units. An entry price is 0 while its side is empty.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace)]
 pub struct FeedNetting {
     pub long_quantity: u128,
@@ -17,7 +13,6 @@ pub struct FeedNetting {
     pub short_reserves: u128,
 }
 
-/// A bind or a renewal's new terms: the sums grow, a only moves down and b only up.
 pub fn add_to_feed(state: &FeedNetting, side: Side, quantity: u128, reserve: u128, entry_price: u128) -> MathResult<FeedNetting> {
     let mut next = *state;
     match side {
@@ -35,7 +30,6 @@ pub fn add_to_feed(state: &FeedNetting, side: Side, quantity: u128, reserve: u12
     Ok(next)
 }
 
-/// A close, partial close, cap close, liquidation or a renewal's old terms; an entry resets when its side empties.
 pub fn remove_from_feed(state: &FeedNetting, side: Side, quantity: u128, reserve: u128) -> MathResult<FeedNetting> {
     let mut next = *state;
     match side {
@@ -63,7 +57,6 @@ pub fn remove_from_feed(state: &FeedNetting, side: Side, quantity: u128, reserve
     Ok(next)
 }
 
-/// min(R_L, Q_L × (P − a)⁺), rounded up.
 pub fn longs_owed_at(state: &FeedNetting, price: i128) -> MathResult<u128> {
     if state.long_quantity == 0 {
         return Ok(0);
@@ -72,7 +65,6 @@ pub fn longs_owed_at(state: &FeedNetting, price: i128) -> MathResult<u128> {
     Ok(state.long_reserves.min(mul_div_up(state.long_quantity, gain, SCALE)?))
 }
 
-/// min(R_S, Q_S × (b − P)⁺), rounded up.
 pub fn shorts_owed_at(state: &FeedNetting, price: i128) -> MathResult<u128> {
     if state.short_quantity == 0 {
         return Ok(0);
@@ -81,9 +73,7 @@ pub fn shorts_owed_at(state: &FeedNetting, price: i128) -> MathResult<u128> {
     Ok(state.short_reserves.min(mul_div_up(state.short_quantity, gain, SCALE)?))
 }
 
-/// Section 11.5: the largest of longs owed plus shorts owed at P = a, a + R_L ÷ Q_L, b − R_S ÷ Q_S
-/// and b. At the two inner prices the capped side is counted at its full reserves and the other
-/// side at the breakpoint rounded in its favor, so the result never understates the exact maximum.
+// Evaluate the four breakpoints, rounding each interior price toward the uncapped side.
 pub fn net_worst_case(state: &FeedNetting) -> MathResult<u128> {
     if state.short_quantity == 0 {
         return Ok(if state.long_quantity == 0 { 0 } else { state.long_reserves });
@@ -104,7 +94,6 @@ pub fn net_worst_case(state: &FeedNetting) -> MathResult<u128> {
     Ok(candidates.into_iter().max().unwrap_or(0))
 }
 
-/// Σ over feeds of the net worst case + max(shared reserve, lock): positions and claims are never netted.
 pub fn vault_reserves(net_worst_cases: &[u128], shared_reserve: u128, lock: u128) -> MathResult<u128> {
     let mut total = shared_reserve.max(lock);
     for value in net_worst_cases {

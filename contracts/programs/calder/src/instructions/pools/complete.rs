@@ -9,20 +9,15 @@ use crate::math::capacity::vault_reserves_refusal;
 use crate::math::waterfall::reduce_only_after;
 use crate::state::{App, Backing, SharedReserve, Vault, WithdrawalQueue, WithdrawalRequest};
 
-/// What processing does with one ready request.
 enum Decision {
     Pay(u64),
-    /// Below its minimum: it keeps its place and the requests behind it are still tried.
+    // Requests below their minimum keep their place while later requests are tried.
     Skip(u64),
-    /// Not payable from free capital: it and every request behind it wait.
+    // Insufficient free capital stops the queue for this run.
     Hold,
 }
 
-/// Walks a pool's queue from its head in id order (section 14.1). The remaining accounts hold one
-/// entry per id from the head: the request's address alone when it was paid or cancelled, or the
-/// request, its owner and the owner's USDC token account when it is still queued. Every account is
-/// writable. The walk stops at the first request whose wait isn't over, at the first one free
-/// capital can't pay, or when the entries run out. Returns whether the queue moved.
+// Pass each request’s PDA, followed by its owner and USDC account if it is still pending.
 fn process_queue<'info>(
     queue: &mut WithdrawalQueue,
     pool: Pubkey,
@@ -94,10 +89,6 @@ fn burn<'info>(
     token::burn(CpiContext::new_with_signer(token_program.to_account_info(), burning, &[seeds]), amount)
 }
 
-/// Section 14.1: a request is paid only from free LP capital, outside every feed's net worst case
-/// and the shared reserve counted at no less than the lock, so claim book top-ups come first while
-/// the shared reserve holds less than the lock, and only if vault reserves stay at or below 50% of
-/// the vault after it is paid.
 fn vault_can_pay(vault: &Vault, shared_reserve: &SharedReserve, value: u128, amount: u64) -> Result<bool> {
     let reserves = vault.reserves(shared_reserve)?;
     let amount = u128::from(amount);
@@ -126,8 +117,6 @@ pub struct CompleteWithdrawals<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 14.1: permissionless processing of queued vault withdrawals, each paid at the share
-/// price at payment time with stale markets at their largest possible loss (section 12.7).
 pub fn complete_withdrawals<'info>(ctx: Context<'_, '_, '_, 'info, CompleteWithdrawals<'info>>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = &mut *ctx.accounts;
@@ -178,9 +167,6 @@ pub struct CompleteBackingWithdrawals<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 14.2: permissionless processing of an app's queued backing withdrawals, each paid at the
-/// backing token's share price at payment time and only from backing not used by the app's open
-/// covers. Backing that falls to zero makes the app's markets reduce-only (section 11.4).
 pub fn complete_backing_withdrawals<'info>(ctx: Context<'_, '_, '_, 'info, CompleteBackingWithdrawals<'info>>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = &mut *ctx.accounts;

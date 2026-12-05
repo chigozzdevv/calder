@@ -24,7 +24,6 @@ pub struct ExecuteVenueChange<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 6.4: approves or refuses a primary venue for event markets, after the timelock.
 pub fn execute_venue_change(ctx: Context<ExecuteVenueChange>, name: String) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.venue;
@@ -58,7 +57,6 @@ pub struct ExecuteCategoryChange<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 9.2: approves or refuses an event category, after the timelock.
 pub fn execute_category_change(ctx: Context<ExecuteCategoryChange>, name: String) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.category;
@@ -92,8 +90,6 @@ pub struct ExecuteRelayerChange<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 9.4 and 17.1: approves or removes a relayer key, after the timelock. A removal ends a
-/// suspension; the record stays, so a key the guardian suspended can never be approved again.
 pub fn execute_relayer_change(ctx: Context<ExecuteRelayerChange>, relayer_key: Pubkey) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.relayer;
@@ -132,7 +128,6 @@ pub struct ExecuteResolverChange<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 9.7: approves or removes a resolver key, after the timelock.
 pub fn execute_resolver_change(ctx: Context<ExecuteResolverChange>, resolver_key: Pubkey) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let bump = ctx.bumps.resolver;

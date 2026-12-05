@@ -44,14 +44,13 @@ export type Outcome = "yes" | "no";
 
 export type TradeSide = "buy" | "sell";
 
-/** A Pyth price: mantissa and confidence in the feed's precision. */
+// Pyth price and confidence are mantissas in the same exponent.
 export interface PythPrice {
   price: bigint;
   conf: bigint;
   publishTime: bigint;
 }
 
-/** A relayer's signed update for one event market (section 9.4). */
 export interface RelayerUpdate {
   bid: bigint;
   ask: bigint;
@@ -66,11 +65,7 @@ export interface BidAsk {
   ask: bigint;
 }
 
-/**
- * A market's results in a mark (section 12.7), from the vault's side in USDC base units, a gain
- * positive: at the mark's prices, at its largest possible loss (for withdrawals) and at its largest
- * possible gain (for deposits), and the fees its covers owe, counted in all three.
- */
+// Mark results use USDC base units. Positive values are gains for the vault.
 export interface MarkResults {
   value: bigint;
   withdraw: bigint;

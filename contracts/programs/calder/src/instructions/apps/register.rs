@@ -77,9 +77,6 @@ pub struct RegisterSignerApp<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Section 15: anyone registers a backend-signer app with its admin wallet, which pays for it,
-/// becomes its authority and names the signer's public key. The app's backing pool and backing
-/// token are created with it.
 pub fn register_signer_app(ctx: Context<RegisterSignerApp>, name: String, fee_bps: u64, signer: Pubkey) -> Result<()> {
     validate_name(&name)?;
     validate_fee(fee_bps)?;
@@ -97,10 +94,9 @@ pub fn register_signer_app(ctx: Context<RegisterSignerApp>, name: String, fee_bp
 
 #[derive(Accounts)]
 pub struct RegisterApp<'info> {
-    /// CHECK: the app address, the address derived from the app's program id and "calder-app";
-    /// checked in the handler so a missing signature is refused with Unauthorized.
+    /// CHECK: The handler checks the app PDA and its signature.
     pub app_address: UncheckedAccount<'info>,
-    /// CHECK: the app's program id; only that program can sign for its app address.
+    /// CHECK: The handler verifies the signature of this program’s app PDA.
     pub app_program: UncheckedAccount<'info>,
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -146,9 +142,6 @@ pub struct RegisterApp<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 15 and 19: an app's own program registers its program id by calling this signed with
-/// its app address; the admin wallet signs too, pays and becomes the app's authority, and sets the
-/// name and fee with `update_app` in the same transaction. A program id belongs to one app only.
 pub fn register_app(ctx: Context<RegisterApp>) -> Result<()> {
     let (app_bump, backing_bump, registration_bump) = (ctx.bumps.app, ctx.bumps.backing, ctx.bumps.registration);
     let accounts = ctx.accounts;

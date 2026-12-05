@@ -9,11 +9,9 @@ export interface TierLimits {
   maxConfidenceBps: bigint;
   tradingFeeBps: bigint;
   perMarketCapBps: bigint;
-  /** LP allocation per dollar of backing, at SCALE. */
+  // LP allocation per dollar of backing, at SCALE.
   ratio: bigint;
-  /** Proposed ceiling on a feed's net cap, of the vault. */
   feedNetCapMaxBps: bigint;
-  /** Proposed valuation buffer for a market outside trading hours. */
   gapBufferBps: bigint;
   startingCapacity: boolean;
 }
@@ -153,7 +151,6 @@ export const NETWORK_DURATIONS: Readonly<Record<Network, NetworkDurations>> = {
   testnet: TEST_NETWORK_DURATIONS,
 };
 
-/** A Pyth price is valid for a trade when fresh, at least as new as the last one used, and within the confidence limit (section 10.1). */
 export function pythPriceRefusal(price: PythPrice, tier: Tier, now: bigint, lastPublishTime: bigint): Refusal | null {
   const limits = TIERS[tier];
   if (price.price <= 0n) return "StaleOracle";

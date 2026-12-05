@@ -10,14 +10,13 @@ use super::{
 };
 use crate::errors::CalderError;
 use crate::events::PositionRenewed;
+use crate::instructions::keeper::mark::{mark_perp, MarkPools};
 use crate::math::capacity::effective_ratio;
 use crate::math::risk::{renew, RenewalInput};
 use crate::math::spread::feed_net_cap_refusal;
 use crate::math::{add, add_u64, sub, to_u64};
-use crate::state::{App, Feed, PerpMarket, Position, Protocol, SharedReserve, Vault};
+use crate::state::{App, Backing, Feed, PerpMarket, Position, Protocol, SharedReserve, Vault};
 
-/// Section 7.6: renewals add risk, so they need the pause off, an app that isn't reduce-only and
-/// an open market.
 pub fn renewal_refusal(protocol: &Protocol, app: &App, feed: &Feed, now: i64) -> Result<()> {
     require!(!protocol.paused, CalderError::Paused);
     require!(!app.is_reduce_only(), CalderError::ReduceOnly);
@@ -25,7 +24,6 @@ pub fn renewal_refusal(protocol: &Protocol, app: &App, feed: &Feed, now: i64) ->
     Ok(())
 }
 
-/// The accounts a renewal changes, for the owner's renewal and a keeper's auto-renewal alike.
 pub struct Renewing<'a, 'info> {
     pub tokens: &'a CoverTokens<'info>,
     pub position: &'a mut Account<'info, Position>,
@@ -36,26 +34,18 @@ pub struct Renewing<'a, 'info> {
     pub app: &'a mut App,
 }
 
-/// The keeper of an auto-renewal: who renews, the reward it takes from the profit, and where the
-/// reward goes (section 7.6).
 pub struct RenewalKeeper<'info> {
     pub key: Pubkey,
     pub reward: u128,
     pub reward_to: AccountInfo<'info>,
 }
 
-/// Section 7.6: restarts a position at `exit_price`, its closing price, with the same quantity and
-/// the leverage it has just before renewal. Borrow fees owed are split with the old terms counted,
-/// the whole profit is booked as a trading loss through the loss order, the old reserve is released
-/// and the new one must fit every cap (CapacityExceeded) before the opening fees on the new size are
-/// split. The top-up moves from the profit into the escrow, a short's released collateral leaves it,
-/// and the rest of the profit after fees and any keeper reward is paid to the owner.
-pub fn renew_cover(
-    renewing: Renewing,
+pub fn renew_cover<'info>(
+    renewing: Renewing<'_, 'info>,
     exit_price: u128,
     vault_value: u128,
     now: i64,
-    keeper: Option<RenewalKeeper>,
+    keeper: Option<RenewalKeeper<'info>>,
 ) -> Result<()> {
     let Renewing { tokens, position, market, feed, vault, shared_reserve, app } = renewing;
     let index = vault.borrow_index;
@@ -145,7 +135,6 @@ pub fn renew_cover(
 #[derive(Accounts)]
 pub struct RenewPosition<'info> {
     pub owner: Signer<'info>,
-    /// A program-id app's app address, which approves the renewal by signing it (section 15).
     pub app_address: Option<Signer<'info>>,
     #[account(seeds = [Protocol::SEED], bump = protocol.bump)]
     pub protocol: Box<Account<'info, Protocol>>,
@@ -159,6 +148,8 @@ pub struct RenewPosition<'info> {
     pub position: Box<Account<'info, Position>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut)]
     pub market: Box<Account<'info, PerpMarket>>,
     #[account(mut)]
@@ -174,13 +165,12 @@ pub struct RenewPosition<'info> {
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
     pub vault_tokens: Box<Account<'info, TokenAccount>>,
     pub price_update: Box<Account<'info, PriceUpdateV2>>,
-    /// CHECK: the instructions sysvar, read for a backend-signer app's Ed25519 signature.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 7.6: the owner renews a profitable position with the app's approval for that position.
 pub fn renew_position(ctx: Context<RenewPosition>, approval: Option<SignerApproval>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -217,5 +207,7 @@ pub fn renew_position(ctx: Context<RenewPosition>, approval: Option<SignerApprov
         shared_reserve: &accounts.shared_reserve,
         app: &mut accounts.app,
     };
-    renew_cover(renewing, exit_price, vault_value, now, None)
+    renew_cover(renewing, exit_price, vault_value, now, None)?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_perp(&mut accounts.market, accounts.feed.tier, oracle.price, false, pools, now)
 }

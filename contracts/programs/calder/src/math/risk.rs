@@ -1,6 +1,3 @@
-//! What covers can owe: position terms (sections 7.2 to 7.4), renewal (section 7.6) and the
-//! claim book's tail-risk bound, lock and shares of the lock (sections 8.6 and 8.7).
-
 use std::collections::BTreeMap;
 
 use anchor_lang::prelude::*;
@@ -18,22 +15,19 @@ use crate::constants::{
 use crate::errors::CalderError;
 use crate::state::AssetClass;
 
-/// Quantity = size ÷ entry price, at SCALE: USDC base units per unit of the feed's price mantissa.
+// Quantity is scaled USDC base units per unit of the feed’s price mantissa.
 pub fn quantity_of(size: u128, entry_price: u128) -> MathResult<u128> {
     mul_div(size, SCALE, entry_price)
 }
 
-/// Size = quantity × price, rounded up.
 pub fn size_of(quantity: u128, price: u128) -> MathResult<u128> {
     mul_div_up(quantity, price, SCALE)
 }
 
-/// Section 7.2: size × max move, rounded up.
 pub fn reserve_of(size: u128, max_move_bps: u128) -> MathResult<u128> {
     bps_of_up(size, max_move_bps)
 }
 
-/// Entry × (1 + max move) for a long, rounded up, and entry × (1 − max move) for a short, rounded down.
 pub fn cap_price(side: Side, entry_price: u128, max_move_bps: u128) -> MathResult<u128> {
     match side {
         Side::Long => mul_div_up(entry_price, add(BPS, max_move_bps)?, BPS),
@@ -41,7 +35,6 @@ pub fn cap_price(side: Side, entry_price: u128, max_move_bps: u128) -> MathResul
     }
 }
 
-/// Section 7.2: the position closes at its cap once its closing price reaches the cap price.
 pub fn cap_reached(side: Side, cap: u128, closing_price: u128) -> bool {
     match side {
         Side::Long => closing_price >= cap,
@@ -49,23 +42,19 @@ pub fn cap_reached(side: Side, cap: u128, closing_price: u128) -> bool {
     }
 }
 
-/// Section 7.2: min(10 × typical daily move rounded down to a whole percent, 100%).
 pub fn max_move_limit_bps(typical_daily_move_bps: u128) -> MathResult<u128> {
     let tenfold = mul(typical_daily_move_bps, MAX_MOVE_LIMIT_MULTIPLE)?;
     Ok((tenfold - tenfold % 100).min(MAX_MOVE_CEILING_BPS))
 }
 
-/// A market's max move for new positions: at most the feed's current limit.
 pub fn effective_max_move_bps(market_max_move_bps: u128, limit_bps: u128) -> u128 {
     market_max_move_bps.min(limit_bps)
 }
 
-/// Each weekly update of the typical daily move can move it by at most 25% (section 7.2).
 pub fn typical_daily_move_update_allowed(previous_bps: u128, next_bps: u128) -> MathResult<bool> {
     Ok(mul(next_bps.abs_diff(previous_bps), BPS)? <= mul(TYPICAL_DAILY_MOVE_UPDATE_BPS, previous_bps)?)
 }
 
-/// Market creation (section 6.5): max move within the feed's limit and leverage within the tier's.
 pub fn perp_market_refusal(max_move_bps: u128, limit_bps: u128, max_leverage: u128, tier: Tier) -> MathResult<()> {
     if max_move_bps > limit_bps {
         return Err(CalderError::MaxMoveTooHigh);
@@ -76,7 +65,6 @@ pub fn perp_market_refusal(max_move_bps: u128, limit_bps: u128, max_leverage: u1
     Ok(())
 }
 
-/// Section 7.2: collateral of at least the minimum, and size ÷ collateral within the market's max leverage.
 pub fn perp_bind_refusal(size: u128, collateral: u128, max_leverage: u128) -> MathResult<()> {
     if collateral < MIN_COLLATERAL {
         return Err(CalderError::BelowMinCollateral);
@@ -87,8 +75,6 @@ pub fn perp_bind_refusal(size: u128, collateral: u128, max_leverage: u128) -> Ma
     Ok(())
 }
 
-/// Sections 7.1 and 7.2: quantity × (exit − entry) for a long, quantity × (entry − exit) for a
-/// short, rounded toward −∞, and never more than the reserve.
 pub fn pnl(side: Side, quantity: u128, entry_price: u128, exit_price: u128, reserve: u128) -> MathResult<i128> {
     let movement = match side {
         Side::Long => signed_sub(signed(exit_price)?, signed(entry_price)?)?,
@@ -105,13 +91,11 @@ pub fn maintenance_margin(size: u128, maintenance_margin_bps: u128) -> MathResul
     bps_of_up(size, maintenance_margin_bps)
 }
 
-/// Section 7.4: liquidatable when equity ≤ maintenance margin × size.
 pub fn is_liquidatable(equity_value: i128, size: u128, maintenance_margin_bps: u128) -> MathResult<bool> {
     Ok(equity_value <= signed(maintenance_margin(size, maintenance_margin_bps)?)?)
 }
 
-/// The closing price at which equity reaches maintenance margin, rounded toward entry for safety:
-/// up for a long (never below 0), down for a short.
+// Round the liquidation price toward entry.
 pub fn liquidation_price(
     side: Side,
     entry_price: u128,
@@ -133,9 +117,6 @@ pub fn liquidation_price(
     }
 }
 
-/// Section 7.3: size ÷ (collateral after the removal + min(0, PnL) − borrow fees owed) within max
-/// leverage. At every tier max leverage leaves more than maintenance margin, so this check also
-/// keeps the position above it.
 pub fn remove_collateral_refusal(
     size: u128,
     collateral_after: u128,
@@ -158,8 +139,7 @@ pub struct PositionPortion {
     pub reserve: u128,
 }
 
-/// Section 7.3: closing part of the size releases the same fraction of quantity, collateral and
-/// reserve, rounded down; the whole size releases everything.
+// Partial closes round amounts down. A full close releases all remaining amounts.
 pub fn closed_portion(position: &PositionPortion, close_size: u128) -> MathResult<PositionPortion> {
     if close_size == 0 || close_size > position.size {
         return Err(CalderError::InvalidAmount);
@@ -182,17 +162,13 @@ pub struct RenewalInput {
     pub collateral: u128,
     pub entry_price: u128,
     pub reserve: u128,
-    /// The closing price at renewal, which becomes the new entry price.
     pub closing_price: u128,
-    /// The market's max move for new positions (at most the feed's current limit).
     pub max_move_bps: u128,
     pub max_leverage: u128,
     pub borrow_owed: u128,
     pub calder_fee_bps: u128,
     pub app_fee_bps: u128,
-    /// The flow fee multiplier on Calder's fee, SCALE when the flow score is off.
     pub fee_multiplier: u128,
-    /// The auto-renewal reward, or 0 for a manual renewal.
     pub keeper_reward: u128,
 }
 
@@ -211,14 +187,9 @@ pub struct Renewal {
     pub app_fee: u128,
     pub borrow_fees: u128,
     pub keeper_reward: u128,
-    /// Paid to the owner: the profit less the top-up (or plus the released collateral), borrow
-    /// fees, the renewal fee and the reward.
     pub payout: u128,
 }
 
-/// Section 7.6: restarts the position at the closing price with the same quantity and the leverage
-/// it has just before renewal. New size and new collateral round up. Capacity, reduce-only and the
-/// pause are checked by the caller.
 pub fn renew(input: &RenewalInput) -> MathResult<Renewal> {
     if input.size > mul(input.max_leverage, input.collateral)? {
         return Err(CalderError::LeverageTooHigh);
@@ -253,7 +224,6 @@ pub fn renew(input: &RenewalInput) -> MathResult<Renewal> {
     })
 }
 
-/// The closing price at which a keeper renews: 80% of the way from entry to the cap price, rounded away from entry.
 pub fn auto_renew_price(side: Side, entry_price: u128, cap: u128) -> MathResult<u128> {
     let distance = match side {
         Side::Long => sub(cap, entry_price)?,
@@ -274,8 +244,6 @@ pub fn auto_renew_due(side: Side, entry_price: u128, cap: u128, closing_price: u
     })
 }
 
-/// One side of a perp market as its sums keep it (section 7.5): Σ quantity at SCALE, Σ quantity ×
-/// entry price, Σ collateral and Σ reserve, with the side's borrow fees owed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PerpSideSums {
     pub quantity: u128,
@@ -285,9 +253,7 @@ pub struct PerpSideSums {
     pub fees_owed: u128,
 }
 
-/// Section 12.7: what one side's open positions win at `price`, negative when they lose, from its
-/// sums: Σ PnL rounded toward −∞, at most Σ reserve and at least the loss of all the collateral left
-/// after borrow fees.
+// The mark clamps aggregate P&L per side using aggregate reserves and collateral.
 pub fn perp_side_result(side: Side, sums: &PerpSideSums, price: u128) -> MathResult<i128> {
     let total = signed(mul(price, sums.quantity)?)?;
     let entries = signed(sums.quantity_entry)?;
@@ -299,9 +265,6 @@ pub fn perp_side_result(side: Side, sums: &PerpSideSums, price: u128) -> MathRes
     Ok(div_floor(movement, signed(SCALE)?)?.clamp(-left, signed(sums.reserve)?))
 }
 
-/// Section 12.7: a perp market's results for its mark: its open positions at the lowest value over
-/// `prices`, every position owed its full reserve (withdrawals), and every position losing all its
-/// collateral (deposits), with the borrow fees owed counted in all three.
 pub fn perp_mark_results(longs: &PerpSideSums, shorts: &PerpSideSums, prices: &[u128]) -> MathResult<MarkResults> {
     let mut lowest: Option<i128> = None;
     for price in prices {
@@ -319,19 +282,14 @@ pub fn perp_mark_results(longs: &PerpSideSums, shorts: &PerpSideSums, prices: &[
     })
 }
 
-/// Section 12.7: a closed market's last price moved by its tier's gap buffer each way, rounded away
-/// from it.
 pub fn gap_prices(price: u128, gap_buffer_bps: u128) -> MathResult<[u128; 2]> {
     let gap = bps_of_up(price, gap_buffer_bps)?;
     Ok([sub(price, gap)?, add(price, gap)?])
 }
 
-/// ceil(√((1 − α) ÷ α) × 1e18) for α = 1%: √99.
+// √99 rounded up at SCALE for a 1% Cantelli bound.
 pub const BOUND_MULTIPLIER: u128 = 9_949_874_371_066_199_548;
 
-/// Section 8.6: price binaries join their asset class's group; event markets join their tag
-/// group, or an asset class's group when about a listed asset's price. Asset-class groups sort
-/// before tag groups, and a merged group's key is its smallest key.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, InitSpace)]
 pub enum GroupKey {
     AssetClass(AssetClass),
@@ -344,8 +302,6 @@ impl GroupKey {
     }
 }
 
-/// The mean, variance and deviation of one unit's payout: one event market, or every binary on
-/// one feed with one expiry. Amounts in USDC base units, the variance in base units squared.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnitRisk {
     pub mean: u128,
@@ -353,9 +309,6 @@ pub struct UnitRisk {
     pub deviation: u128,
 }
 
-/// Section 8.7, `yes` and `no` in one event market: μ = q_yes × ask + q_no × (1 − bid) and
-/// var = (q_yes − q_no)² × p × (1 − p), with p the value between bid and ask closest to 50%.
-/// The market is its own unit, so its covariance with the unit is the variance.
 pub fn event_unit(yes_shares: u128, no_shares: u128, bid: u128, ask: u128) -> MathResult<UnitRisk> {
     let half = PRICE_SCALE / 2;
     let p = if half < bid {
@@ -371,8 +324,6 @@ pub fn event_unit(yes_shares: u128, no_shares: u128, bid: u128, ask: u128) -> Ma
     Ok(UnitRisk { mean, variance, deviation: sqrt_up(variance) })
 }
 
-/// One strike of a binary unit: P(above) from the unit's one price, and the shares of every
-/// market at this strike, across every app, by direction and outcome.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace)]
 pub struct StrikeClaims {
     pub strike: u64,
@@ -383,7 +334,6 @@ pub struct StrikeClaims {
     pub below_no: u64,
 }
 
-/// A binary unit's payout distribution over the intervals between its strikes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BinaryDistribution {
     pub probability: Vec<u128>,
@@ -391,8 +341,6 @@ pub struct BinaryDistribution {
     pub risk: UnitRisk,
 }
 
-/// Whether a market at strike index `strike_index` pays `yes` when the settlement price falls in
-/// interval `interval` (interval 0 below the lowest strike, interval i between strikes i − 1 and i).
 fn pays_yes(direction: Direction, strike_index: usize, interval: usize) -> bool {
     match direction {
         Direction::Above => interval > strike_index,
@@ -408,11 +356,7 @@ fn mean_of(values: &[u128], probability: &[u128]) -> MathResult<u128> {
     div_up(weighted, SCALE)
 }
 
-/// Sections 8.6 and 8.7: binaries on one feed with one expiry combine exactly. Their payout is a
-/// step function of the settlement price, constant between strikes, so its mean and variance come
-/// from the probability of each interval. Strikes are sorted ascending without repeats and their
-/// odds come from one price; P(above) cannot rise with the strike, so a later strike's odds are
-/// held to the earlier one's.
+// Payouts are constant between strikes. Clamp odds so P(above) cannot rise with the strike.
 pub fn binary_distribution(strikes: &[StrikeClaims]) -> MathResult<BinaryDistribution> {
     if strikes.windows(2).any(|pair| pair[0].strike >= pair[1].strike) {
         return Err(CalderError::InvalidAmount);
@@ -446,7 +390,6 @@ pub fn binary_distribution(strikes: &[StrikeClaims]) -> MathResult<BinaryDistrib
     Ok(BinaryDistribution { probability, total, risk: UnitRisk { mean, variance, deviation: sqrt_up(variance) } })
 }
 
-/// One binary market's mean payout and the covariance of its payout with its unit's.
 pub fn binary_member(
     distribution: &BinaryDistribution,
     strike_index: usize,
@@ -467,24 +410,19 @@ pub fn binary_member(
     Ok((mean, covariance))
 }
 
-/// Section 8.7: Σ_g sd_g² plus 0.5 × sd_g × sd_h for each ordered pair of asset-class groups,
-/// from Σ_g sd_g², the sum of the asset-class groups' deviations and the sum of their squares.
+// Only asset-class groups contribute cross-group covariance.
 pub fn book_variance(squares: u128, class_sum: u128, class_squares: u128) -> MathResult<u128> {
     add(squares, div_up(sub(mul(class_sum, class_sum)?, class_squares)?, 2)?)
 }
 
-/// bound = μ + √99 × sd, rounded up.
 pub fn book_bound(mean: u128, deviation: u128) -> MathResult<u128> {
     add(mean, mul_div_up(deviation, BOUND_MULTIPLIER, SCALE)?)
 }
 
-/// lock = max(0, min(bound, Σ q) − premiums held).
 pub fn book_lock(bound: u128, total_payout: u128, premiums_held: u128) -> u128 {
     bound.min(total_payout).saturating_sub(premiums_held)
 }
 
-/// The covariance of a group's common factor with the whole book, per unit of the group's deviation:
-/// sd_g plus half of every other asset-class group's deviation for an asset-class group, sd_g for a tag.
 pub fn with_book(group_deviation: u128, class_sum: u128, is_asset_class: bool) -> MathResult<u128> {
     if is_asset_class {
         add(group_deviation, sub(class_sum, group_deviation)? / 2)
@@ -493,8 +431,6 @@ pub fn with_book(group_deviation: u128, class_sum: u128, is_asset_class: bool) -
     }
 }
 
-/// A market's contribution to the bound: μₘ + √99 × covₘ ÷ sd, with covₘ its covariance with the
-/// book through its unit and group. Divisions truncate toward zero.
 pub fn contribution(mean: u128, covariance: i128, unit_deviation: u128, with_book: u128, book_deviation: u128) -> MathResult<i128> {
     let mean = signed(mean)?;
     if unit_deviation == 0 || book_deviation == 0 {
@@ -505,7 +441,6 @@ pub fn contribution(mean: u128, covariance: i128, unit_deviation: u128, with_boo
     signed_add(mean, mul_div_truncating(book_covariance_over_deviation, BOUND_MULTIPLIER, SCALE)?)
 }
 
-/// A market's share of the lock: lock × its positive contribution ÷ the sum of positive contributions, rounded up.
 pub fn share_of_lock(lock: u128, contribution: i128, positive_total: u128) -> MathResult<u128> {
     if positive_total == 0 {
         return Ok(0);
@@ -513,9 +448,7 @@ pub fn share_of_lock(lock: u128, contribution: i128, positive_total: u128) -> Ma
     mul_div_up(lock, positive_part(contribution), positive_total)
 }
 
-/// The chance the book's winners are paid less than in full (section 8.5), by Cantelli's
-/// inequality from what the book holds (premiums plus the shared reserve), at SCALE, rounded up:
-/// 0 when the holdings cover the total payout, otherwise var ÷ (var + (holdings − μ)²).
+// Cantelli gives an upper bound on shortfall probability from current holdings.
 pub fn shortfall_chance(variance: u128, mean: u128, total_payout: u128, premiums_held: u128, shared_reserve: u128) -> MathResult<u128> {
     let holdings = add(premiums_held, shared_reserve)?;
     if holdings >= total_payout {
@@ -528,7 +461,6 @@ pub fn shortfall_chance(variance: u128, mean: u128, total_payout: u128, premiums
     mul_div_up(variance, SCALE, add(variance, mul(margin, margin)?)?)
 }
 
-/// One event market's claims, with its bound bid and ask at PRICE_SCALE.
 #[derive(Clone, Copy, Debug)]
 pub struct EventClaims {
     pub group: GroupKey,
@@ -538,7 +470,6 @@ pub struct EventClaims {
     pub ask: u128,
 }
 
-/// One binary market's claims, with P(price above strike at expiry) at SCALE.
 #[derive(Clone, Copy, Debug)]
 pub struct BinaryClaims {
     pub asset_class: AssetClass,
@@ -644,11 +575,6 @@ fn binary_units(binaries: &[BinaryClaims]) -> MathResult<Vec<Unit>> {
     Ok(units)
 }
 
-/// Sections 8.6 and 8.7 for a whole book: units within a group are perfectly correlated (their
-/// deviations add), asset-class groups carry a 0.5 × sd_g × sd_h term for each ordered pair, and
-/// tag groups are independent. Each market's share of the lock is proportional to its positive
-/// contribution. The program keeps the same sums per group and per book in its accounts; this
-/// composes them from a list of markets, exactly as packages/core does.
 pub fn book_risk(events: &[EventClaims], binaries: &[BinaryClaims], premiums_held: u128) -> MathResult<BookRisk> {
     let mut units = Vec::with_capacity(events.len());
     for (index, market) in events.iter().enumerate() {
@@ -722,8 +648,6 @@ pub fn book_risk(events: &[EventClaims], binaries: &[BinaryClaims], premiums_hel
     })
 }
 
-/// Section 9.3: a market with more than one tag joins those tags into one group, whose key is its
-/// smallest tag. Returns each market's group key, in order.
 pub fn merge_tag_groups<K: Ord + Clone>(markets: &[Vec<K>]) -> MathResult<Vec<K>> {
     fn find<K: Ord + Clone>(parent: &mut BTreeMap<K, K>, tag: &K) -> K {
         let mut root = tag.clone();

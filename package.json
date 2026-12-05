@@ -8,9 +8,13 @@
   },
   "scripts": {
     "typecheck": "pnpm -r --if-present run typecheck",
-    "test": "pnpm -r --if-present run test"
+    "test": "pnpm -r --if-present run test",
+    "test:perps": "node --test contracts/tests/perps.test.ts"
   },
   "devDependencies": {
+    "@coral-xyz/anchor": "0.31.1",
+    "@solana/spl-token": "0.4.14",
+    "@solana/web3.js": "1.98.4",
     "@types/node": "25.9.9",
     "typescript": "5.9.3"
   }

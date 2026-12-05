@@ -5,6 +5,7 @@ use pyth_solana_receiver_sdk::price_update::PriceUpdateV2;
 use crate::constants::CAP_CLOSE_REWARD;
 use crate::errors::CalderError;
 use crate::events::PositionCapped;
+use crate::instructions::keeper::mark::{mark_perp, MarkPools};
 use crate::instructions::perps::{
     borrow_owed, closing_portion, closing_price, perp_limits, settle_portion, CoverTokens, PerpTerms,
 };
@@ -12,7 +13,7 @@ use crate::math::fees::trading_fee;
 use crate::math::risk::{cap_reached, pnl};
 use crate::math::waterfall::settle_position;
 use crate::math::{positive_part, to_u64, SCALE};
-use crate::state::{App, Feed, PerpMarket, Position, SharedReserve, Vault};
+use crate::state::{App, Backing, Feed, PerpMarket, Position, SharedReserve, Vault};
 
 #[derive(Accounts)]
 pub struct CapPosition<'info> {
@@ -26,6 +27,8 @@ pub struct CapPosition<'info> {
     pub position: Box<Account<'info, Position>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut)]
     pub market: Box<Account<'info, PerpMarket>>,
     #[account(mut)]
@@ -36,12 +39,11 @@ pub struct CapPosition<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
     #[account(mut, seeds = [Position::ESCROW_SEED, position.key().as_ref()], bump = position.escrow_bump)]
     pub escrow: Box<Account<'info, TokenAccount>>,
-    /// CHECK: the position's owner, who receives the payout and the cover's rent.
+    /// CHECK: Address constrained to the position owner.
     #[account(mut, address = position.owner @ CalderError::InvalidAccount)]
     pub owner: UncheckedAccount<'info>,
     #[account(mut, token::mint = vault.usdc_mint, token::authority = owner)]
     pub owner_usdc: Box<Account<'info, TokenAccount>>,
-    /// Receives the cap close reward.
     #[account(mut, token::mint = vault.usdc_mint)]
     pub keeper_usdc: Box<Account<'info, TokenAccount>>,
     #[account(mut, address = vault.tokens @ CalderError::InvalidAccount)]
@@ -50,10 +52,6 @@ pub struct CapPosition<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Section 7.2: anyone closes a position whose closing price has reached its cap price
-/// (NotTriggered otherwise). Its profit is the reserve, its borrow fees owed and the normal closing
-/// fees are charged, and the keeper takes the fixed cap close reward from the payout. Cap closes
-/// wait while the market is closed.
 pub fn cap_position(ctx: Context<CapPosition>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = ctx.accounts;
@@ -87,6 +85,8 @@ pub fn cap_position(ctx: Context<CapPosition>) -> Result<()> {
         &portion,
         &settlement,
     )?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_perp(&mut accounts.market, accounts.feed.tier, oracle.price, false, pools, now)?;
     let tokens = CoverTokens {
         token_program: accounts.token_program.to_account_info(),
         escrow: accounts.escrow.to_account_info(),

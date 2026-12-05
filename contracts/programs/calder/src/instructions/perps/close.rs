@@ -9,20 +9,18 @@ use super::{
 };
 use crate::errors::CalderError;
 use crate::events::PositionClosed;
+use crate::instructions::keeper::mark::{mark_perp, MarkPools};
 use crate::instructions::{require_app_approval, signed_message, SignedMessage};
 use crate::math::fees::trading_fee;
 use crate::math::risk::pnl;
 use crate::math::spread::slippage_refusal;
 use crate::math::waterfall::settle_position;
 use crate::math::{to_i64, to_u64, SCALE};
-use crate::state::{App, AppAuthorization, Feed, Fill, PerpMarket, Position, SharedReserve, Vault};
+use crate::state::{App, AppAuthorization, Backing, Feed, Fill, PerpMarket, Position, SharedReserve, Vault};
 
 #[derive(Accounts)]
 pub struct ClosePosition<'info> {
-    /// The owner, or the app that bound the position: a program-id app's app address, or any
-    /// wallet carrying a backend-signer app's signed close (section 15).
     pub closer: Signer<'info>,
-    /// Pays for the fill's markout record, and gets its rent back when the record closes.
     #[account(mut)]
     pub payer: Signer<'info>,
     #[account(
@@ -34,6 +32,8 @@ pub struct ClosePosition<'info> {
     pub position: Box<Account<'info, Position>>,
     #[account(mut)]
     pub app: Box<Account<'info, App>>,
+    #[account(mut, seeds = [Backing::SEED, app.key().as_ref()], bump = backing.bump)]
+    pub backing: Box<Account<'info, Backing>>,
     #[account(mut)]
     pub market: Box<Account<'info, PerpMarket>>,
     #[account(mut)]
@@ -44,7 +44,7 @@ pub struct ClosePosition<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
     #[account(mut, seeds = [Position::ESCROW_SEED, position.key().as_ref()], bump = position.escrow_bump)]
     pub escrow: Box<Account<'info, TokenAccount>>,
-    /// CHECK: the position's owner, who receives the cover's rent when it closes.
+    /// CHECK: Address constrained to the position owner.
     #[account(mut, address = position.owner @ CalderError::InvalidAccount)]
     pub owner: UncheckedAccount<'info>,
     #[account(mut, token::mint = vault.usdc_mint, token::authority = owner)]
@@ -60,16 +60,13 @@ pub struct ClosePosition<'info> {
     )]
     pub fill: Box<Account<'info, Fill>>,
     pub price_update: Box<Account<'info, PriceUpdateV2>>,
-    /// CHECK: the instructions sysvar, read for a backend-signer app's signed close.
+    /// CHECK: Address constrained to the instructions sysvar.
     #[account(address = sysvar_instructions::ID @ CalderError::InvalidAccount)]
     pub instructions: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
-/// Sections 7.7 and 15: the app that bound a position closes it while `appCanClose` is on. A
-/// program-id app's app address is the closer; a backend signer signs the close's size, limit
-/// price, the position's next nonce and an expiry. Any other wallet is NotOwner.
 fn approve_app_close(
     accounts: &mut ClosePosition,
     size: Option<u64>,
@@ -103,11 +100,6 @@ fn approve_app_close(
     Ok(())
 }
 
-/// Sections 7.3 and 7.7: closes a position fully or partly at the closing price, or refuses with
-/// SlippageExceeded past `limit_price`. Borrow fees owed are taken from the whole position first,
-/// then the closing part's PnL and closing fees settle against its share of the collateral, its
-/// share of the reserve is released, and the payout always goes to the owner. A full close closes
-/// the cover.
 pub fn close_position(
     ctx: Context<ClosePosition>,
     size: Option<u64>,
@@ -167,6 +159,8 @@ pub fn close_position(
         &portion,
         &settlement,
     )?;
+    let pools = MarkPools { app: &accounts.app, vault: &mut accounts.vault, backing: &mut accounts.backing };
+    mark_perp(&mut accounts.market, accounts.feed.tier, oracle.price, false, pools, now)?;
     tokens.pay_settlement(&accounts.vault, &accounts.position, portion.collateral, &settlement, None)?;
     let fill = PerpFill {
         market: accounts.market.key(),

@@ -1,7 +1,3 @@
-//! Claims (sections 8 and 9): binary and event claims bound, sold and redeemed against the claim
-//! book (sections 8.5 to 8.7) and their apps' capacity (section 11), and the steps binds and sales
-//! share. Every formula comes from src/math.
-
 pub mod bind;
 pub mod redeem;
 pub mod sell;
@@ -37,13 +33,9 @@ use crate::state::{
     FillTerms, MarketCapacity, MarketKind, OraclePrice, Relayer, RiskGroup, SharedReserve, Vault,
 };
 
-/// The kind of message a backend signer signs to approve a claim bind (section 15), followed in
-/// the signed bytes by the SHA-256 digest of its fields' Borsh encoding (see `signed_message`).
 pub const CLAIM_KIND: &[u8] = b"claim";
 
-/// A claim bind's terms (sections 15 and 19): the outcome and shares bought, the most their cost may
-/// be before fees, and the nonce that seeds the new cover. Shares are base units: 1,000,000 per
-/// share, each paying 1 USDC.
+// A claim has six decimal places. The cost limit excludes fees.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct ClaimOrder {
     pub outcome: Outcome,
@@ -52,7 +44,6 @@ pub struct ClaimOrder {
     pub nonce: u64,
 }
 
-/// What a backend signer signs to approve a claim bind (`CLAIM_KIND`).
 #[derive(AnchorSerialize)]
 pub struct ClaimAuthorization {
     pub owner: Pubkey,
@@ -64,8 +55,6 @@ pub struct ClaimAuthorization {
     pub expires_at: i64,
 }
 
-/// Section 15: the message a backend-signer app must have signed to approve a claim bind, for
-/// `require_app_approval`. A program-id app approves by signing the call with its app address.
 pub fn claim_approval(
     app: &App,
     owner: Pubkey,
@@ -92,14 +81,12 @@ pub fn claim_approval(
     }
 }
 
-/// Sections 8.9 and 10.2: a binary trades inside its feed's hours and before its pre-expiry cutoff.
 pub fn binary_trading(market: &BinaryMarket, feed: &Feed, now: i64) -> Result<()> {
     require!(feed.schedule.is_open(now), CalderError::MarketClosed);
     trading_cutoff_refusal(now, market.expires_at)?;
     Ok(())
 }
 
-/// Sections 9.5 and 9.9: an event market trades while it is listed and before its trading close.
 pub fn event_trading(market: &EventMarket, now: i64) -> Result<()> {
     require!(market.phase == EventPhase::Listed, CalderError::MarketClosed);
     event_trading_refusal(now, market.closes_at)?;
@@ -113,8 +100,6 @@ fn shares_mut(totals: &mut ClaimTotals, outcome: Outcome) -> &mut u64 {
     }
 }
 
-/// Adds bought shares and their cost to a claim market and to the claim book. The cost is held as
-/// premium until the market settles (section 8.5).
 pub fn add_claims(
     totals: &mut ClaimTotals,
     reserve: &mut SharedReserve,
@@ -130,8 +115,6 @@ pub fn add_claims(
     Ok(())
 }
 
-/// Takes sold shares and the premium released for them out of a claim market and the claim book
-/// (section 12.4).
 pub fn remove_claims(
     totals: &mut ClaimTotals,
     reserve: &mut SharedReserve,
@@ -147,7 +130,6 @@ pub fn remove_claims(
     Ok(())
 }
 
-/// The Pyth price, σ and time to expiry every strike of a binary unit is priced from (section 8.2).
 pub struct UnitPricing {
     pub price: u128,
     pub priced_at: i64,
@@ -168,8 +150,6 @@ impl UnitPricing {
     }
 }
 
-/// Sections 8.4 and 8.10: a binary claim's price on a buy or a sale, with the exposure spread
-/// following every binary's LP allocation on the feed toward the per-feed binary cap (section 11.3).
 pub fn binary_price(
     market: &BinaryMarket,
     feed: &Feed,
@@ -194,12 +174,10 @@ pub fn binary_price(
     Ok(price)
 }
 
-fn strike_index(unit: &BinaryUnit, strike: u64) -> Result<usize> {
+pub(crate) fn strike_index(unit: &BinaryUnit, strike: u64) -> Result<usize> {
     unit.strikes.binary_search_by_key(&strike, |claims| claims.strike).map_err(|_| error!(CalderError::InvalidAccount))
 }
 
-/// A binary market's place in its unit: the shares at its strike, direction and outcome across
-/// every app (section 8.6).
 pub fn unit_shares<'a>(unit: &'a mut BinaryUnit, market: &BinaryMarket, outcome: Outcome) -> Result<&'a mut u64> {
     let index = strike_index(unit, market.strike)?;
     let strike = &mut unit.strikes[index];
@@ -211,9 +189,6 @@ pub fn unit_shares<'a>(unit: &'a mut BinaryUnit, market: &BinaryMarket, outcome:
     })
 }
 
-/// Replaces a unit's terms in its group and in the claim book's sums, then recomputes the book's
-/// variance, bound and lock (sections 8.6 and 8.7). The units of one group are perfectly
-/// correlated, so the group's deviation is the sum of theirs.
 pub fn replace_unit(
     reserve: &mut SharedReserve,
     group: &mut RiskGroup,
@@ -228,10 +203,7 @@ pub fn replace_unit(
     Ok(())
 }
 
-/// A market's terms in the bound and its share of the lock (section 8.7): its contribution
-/// μₘ + √99 × covₘ ÷ sd, and lock × contribution ÷ bound, at most the lock. The contributions of
-/// every market add up to the bound, so the share needs no other market's terms. It is core's
-/// share, up to rounding, while no market offsets others, and larger when some do.
+// The market contributes its mean payout plus √99 × covariance / book deviation.
 pub fn market_terms(
     reserve: &SharedReserve,
     group: &RiskGroup,
@@ -245,9 +217,6 @@ pub fn market_terms(
     Ok((ClaimRisk { mean: to_u64(mean)?, covariance, contribution: to_i64(value)? }, share))
 }
 
-/// Sections 8.2, 8.6 and 8.7 after a trade on a binary market: every strike of its unit priced
-/// from one price, the unit's terms replaced in its asset class's group and in the book, and the
-/// market's terms in the bound. Returns the market's share of the lock.
 pub fn refresh_binary_market(
     market: &mut BinaryMarket,
     unit: &mut BinaryUnit,
@@ -282,9 +251,6 @@ pub fn refresh_binary_market(
     Ok(share)
 }
 
-/// Section 8.7 after a trade on an event market: its unit's terms from its claims and its bound bid
-/// and ask, replaced in the group its last group now belongs to and in the book, and its terms in
-/// the bound. Returns the market's share of the lock.
 pub(crate) fn refresh_event_market(
     market: &mut EventMarket,
     groups: &mut Groups,
@@ -313,8 +279,6 @@ pub(crate) fn refresh_event_market(
     Ok(share)
 }
 
-/// What a claim market's share of the lock uses of its app's capacity, and whether it counts as
-/// starting capacity (sections 8.7, 11.1 and 11.2).
 #[derive(Clone, Copy)]
 pub struct ShareUse {
     pub capacity: MarketCapacity,
@@ -326,7 +290,7 @@ impl ShareUse {
         Self { capacity: market.capacity, starting_capacity: market.starting_capacity }
     }
 
-    /// Event markets need backing (section 11.2), so their shares never count as starting capacity.
+    // Event markets are ineligible for starting capacity.
     pub fn of_event(market: &EventMarket) -> Self {
         Self { capacity: market.capacity, starting_capacity: false }
     }
@@ -362,10 +326,6 @@ fn uncount_share(app: &mut App, vault: &mut Vault, share: &ShareUse) -> Result<(
     Ok(())
 }
 
-/// Moves a claim market's use of its app's capacity from `previous` to its new share of the lock
-/// (sections 8.7 and 11.1): share ÷ (1 + ratio) of backing, at most the backing the app's other
-/// covers leave, and the rest LP allocation. An app on starting capacity has no backing, so its
-/// share is all LP allocation (section 11.2).
 pub fn move_share(app: &mut App, vault: &mut Vault, previous: &ShareUse, share: u128, ratio: u128) -> Result<ShareUse> {
     uncount_share(app, vault, previous)?;
     let starting_capacity = app.on_starting_capacity();
@@ -388,14 +348,10 @@ pub fn move_share(app: &mut App, vault: &mut Vault, previous: &ShareUse, share: 
     Ok(next)
 }
 
-/// A sum of LP allocation, of a feed's binaries or of a tag's markets, with one market's part moved
-/// from `previous` to `next`.
 pub fn move_allocation(total: u64, previous: &ShareUse, next: &ShareUse) -> MathResult<u64> {
     add_u64(sub_u64(total, u128::from(previous.capacity.lp_allocation))?, u128::from(next.capacity.lp_allocation))
 }
 
-/// Section 9.4: the exposure an event market's spread follows, the most LP allocation on any of its
-/// correlation tags across every app.
 fn tag_exposure(market: &EventMarket, groups: &Groups) -> Result<u128> {
     let mut exposure = 0u64;
     for tag in &market.tags {
@@ -404,10 +360,6 @@ fn tag_exposure(market: &EventMarket, groups: &Groups) -> Result<u128> {
     Ok(u128::from(exposure))
 }
 
-/// Section 9.4: the relayer update an event trade carries. It must be signed by a valid relayer
-/// for the market's source, at most 5 seconds old, no older than the newest update seen on the
-/// market, at the set depth and within the relayer move limit of the reference. It then moves the
-/// market's reference, stored readAt and bound bid and ask.
 pub fn trade_update(
     market: &mut EventMarket,
     relayer: &Relayer,
@@ -420,9 +372,6 @@ pub fn trade_update(
     Ok(relayed)
 }
 
-/// Sections 9.4 and 9.9: an event claim's price on a buy or a sale from the update that priced it,
-/// with the exposure spread following the LP allocation on the market's tags toward the tag cap
-/// (section 11.3).
 pub(crate) fn event_price(
     market: &EventMarket,
     groups: &Groups,
@@ -442,8 +391,6 @@ pub(crate) fn event_price(
     Ok(price)
 }
 
-/// Section 11.3: moves an event market's LP allocation on each of its tags, and returns each tag's
-/// LP allocation after.
 pub(crate) fn move_tag_allocations(
     market: &EventMarket,
     groups: &mut Groups,
@@ -459,24 +406,14 @@ pub(crate) fn move_tag_allocations(
     Ok(totals)
 }
 
-/// The caps a claim bind is checked against besides its app's and its market's (section 11.3).
 pub struct ClaimCaps<'a> {
     pub kind: MarketKind,
     pub tier: Option<Tier>,
     pub vault_value: u128,
-    /// A binary's feed: every binary's LP allocation on it after the bind.
     pub feed_binaries: Option<u128>,
-    /// An event market's tags: each tag's LP allocation after the bind.
     pub tags: &'a [u128],
 }
 
-/// Sections 8.7 and 11.1 to 11.3, checked once a claim bind has counted its market's new share of
-/// the lock and set aside what it added to the lock. The book must pass its bound, and the
-/// market's largest payout less its premiums must fit its app's available backing plus the
-/// market's LP cap (TailRiskLimit). The share's backing part must fit the backing the app's other
-/// covers leave, an app on starting capacity must stay within its limits, LP allocation within the
-/// per-market, per-feed binary, per-tag and per-app caps, and vault reserves within 50% of the
-/// vault (CapacityExceeded).
 pub fn bind_refusal(
     app: &App,
     vault: &Vault,
@@ -521,8 +458,6 @@ pub fn bind_refusal(
     Ok(())
 }
 
-/// A claim market's effective ratio (section 11.1), and Calder's fee rate on it with the app's
-/// flow fee multiplier (sections 11.6 and 13).
 pub struct ClaimRates {
     pub ratio: u128,
     pub fee_bps: u128,
@@ -539,7 +474,6 @@ impl ClaimRates {
         })
     }
 
-    /// Calder's binary or event trading fee on a claim's cost or proceeds, and the app fee on top.
     pub fn fees(&self, base: u128, app: &App) -> MathResult<ClaimFees> {
         Ok(ClaimFees {
             calder: trading_fee(base, self.fee_bps, self.fee_multiplier)?,
@@ -548,7 +482,6 @@ impl ClaimRates {
     }
 }
 
-/// The fees on a claim's cost or proceeds (section 13).
 #[derive(Clone, Copy)]
 pub struct ClaimFees {
     pub calder: u128,
@@ -556,8 +489,6 @@ pub struct ClaimFees {
 }
 
 impl ClaimFees {
-    /// A sale's fees come out of its proceeds: Calder's first, then the app's, each capped by what
-    /// is left.
     pub fn within(self, proceeds: u128) -> Self {
         let calder = self.calder.min(proceeds);
         Self { calder, app: self.app.min(proceeds - calder) }
@@ -567,8 +498,6 @@ impl ClaimFees {
         add(self.calder, self.app)
     }
 
-    /// Splits Calder's fee by the market's ratio with the app's capacity as it stands (section
-    /// 12.2), and accrues the app fee to the app.
     pub fn credit(&self, app: &mut App, vault: &mut Vault, ratio: u128) -> Result<()> {
         app.credit_fees(vault, ratio, self.calder)?;
         app.fees_owed = add_u64(app.fees_owed, self.app)?;
@@ -576,9 +505,6 @@ impl ClaimFees {
     }
 }
 
-/// Section 12.4: books a sale on its app's ledger. Proceeds above the sold shares' own premium are
-/// a trading loss, paid by the app's backing, its fee reserve and then LPs through the shared
-/// reserve; a premium above the proceeds is a trading gain (section 12.3).
 pub fn book_sale(
     app: &mut App,
     vault: &mut Vault,
@@ -592,17 +518,13 @@ pub fn book_sale(
     Ok(())
 }
 
-/// Section 8.7 once a bind or sale has refreshed the lock: what the trade added to the book's
-/// deficit (`deficit_before` being the deficit it started from) is set aside from free LP capital
-/// as far as it reaches.
+// Set aside only the increase in the reserve deficit caused by this trade.
 pub fn set_aside(vault: &Vault, reserve: &mut SharedReserve, deficit_before: u64) -> Result<()> {
     let free = vault.free_capital(reserve)?;
     reserve.rebalance(deficit_before, free)?;
     Ok(())
 }
 
-/// The token accounts a claim's payments move between. Premiums, proceeds and payouts all go
-/// through the vault's token account, where each market's premiums are held (section 8.5).
 pub struct ClaimTokens<'info> {
     pub token_program: AccountInfo<'info>,
     pub vault_tokens: AccountInfo<'info>,
@@ -610,7 +532,6 @@ pub struct ClaimTokens<'info> {
 }
 
 impl<'info> ClaimTokens<'info> {
-    /// Moves a buyer's cost and fees into the vault's token account, signed by the buyer.
     pub fn pay_in(&self, owner: &AccountInfo<'info>, amount: u128) -> Result<()> {
         if amount == 0 {
             return Ok(());
@@ -620,7 +541,6 @@ impl<'info> ClaimTokens<'info> {
         token::transfer(CpiContext::new(self.token_program.clone(), accounts), to_u64(amount)?)
     }
 
-    /// Pays the claim's owner out of the vault's token account, signed by the vault.
     pub fn pay_out(&self, vault: &Account<'info, Vault>, amount: u128) -> Result<()> {
         if amount == 0 {
             return Ok(());
@@ -629,22 +549,17 @@ impl<'info> ClaimTokens<'info> {
     }
 }
 
-/// A claim bind or sale as its markout record measures it (section 11.6).
 pub struct ClaimFill {
     pub market: Pubkey,
     pub app: Pubkey,
     pub payer: Pubkey,
     pub side: TradeSide,
-    /// The publish time of the Pyth price the fill used, or the readAt of its relayer update.
     pub price_time: i64,
-    /// The binary's tier trading fee or the event trading fee: its markout's fee rate.
     pub fee_bps: u128,
     pub terms: FillTerms,
 }
 
 impl ClaimFill {
-    /// Counts the fill on its market and in its app's flow score, and returns its markout record,
-    /// numbered by the market's fill count.
     pub fn record(self, fills: &mut u64, app: &mut App, now: i64, bump: u8) -> Result<Fill> {
         let index = *fills;
         *fills = index.checked_add(1).ok_or(CalderError::MathOverflow)?;

@@ -1,13 +1,11 @@
 import type { AssetClass, Direction } from "./types.ts";
 import { PRICE_SCALE, SCALE, abs, clamp, divUp, min, mulDiv, mulDivUp, positivePart, sqrtUp } from "./units.ts";
 
-/** ceil(√((1 − α) ÷ α) × 1e18) for α = 1%: √99. */
+// √99 rounded up at SCALE for a 1% Cantelli bound.
 export const BOUND_MULTIPLIER = 9_949_874_371_066_199_548n;
 
-/** Section 8.6: price binaries join their asset class; event markets join their tag group, or an asset class when about a listed asset's price. */
 export type RiskGroup = { kind: "assetClass"; assetClass: AssetClass } | { kind: "tag"; id: string };
 
-/** One event market's claims, with its bound bid and ask (section 9.4) at PRICE_SCALE. */
 export interface EventClaims {
   id: string;
   group: RiskGroup;
@@ -17,7 +15,6 @@ export interface EventClaims {
   ask: bigint;
 }
 
-/** One binary market's claims, with P(price above strike at expiry) at SCALE. */
 export interface BinaryClaims {
   id: string;
   assetClass: AssetClass;
@@ -55,7 +52,6 @@ export interface BookRisk {
   markets: MarketRisk[];
 }
 
-/** Payouts that combine exactly: one event market, or every binary on one feed with one expiry. */
 interface RiskUnit {
   group: string;
   assetClass: boolean;
@@ -72,10 +68,6 @@ function truncatingMulDiv(a: bigint, b: bigint, d: bigint): bigint {
   return a < 0n ? -mulDiv(-a, b, d) : mulDiv(a, b, d);
 }
 
-/**
- * Section 8.7, `yes` and `no` in one event market: μ = q_yes × ask + q_no × (1 − bid) and
- * var = (q_yes − q_no)² × p × (1 − p), with p the value between bid and ask closest to 50%.
- */
 function eventUnit(market: EventClaims): RiskUnit {
   const half = PRICE_SCALE / 2n;
   const p = clamp(half, market.bid, market.ask);
@@ -91,12 +83,7 @@ function eventUnit(market: EventClaims): RiskUnit {
   };
 }
 
-/**
- * Sections 8.6 and 8.7: binaries on one feed with one expiry combine exactly. Their payout is a step
- * function of the settlement price, constant between strikes, so its mean, variance and each market's
- * covariance with it come from the probability of each interval. Odds must come from one price, so
- * P(above) cannot rise with the strike; a later strike's odds are held to the earlier one's.
- */
+// Payouts are constant between strikes. Clamp odds so P(above) cannot rise with the strike.
 function binaryUnit(markets: readonly BinaryClaims[]): RiskUnit {
   const strikes = [...new Set(markets.map((market) => market.strike))].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
   const above: bigint[] = [];
@@ -151,13 +138,7 @@ function binaryUnits(binaries: readonly BinaryClaims[]): RiskUnit[] {
   return [...byExpiry.values()].map(binaryUnit);
 }
 
-/**
- * Section 8.7: units within a group are perfectly correlated (their deviations add), asset-class
- * groups carry a 0.5 × sd_g × sd_h term for each ordered pair, and tag groups are independent.
- * bound = μ + √99 × sd, lock = max(0, min(bound, Σ q) − premiums held), and each market's share of
- * the lock is proportional to its contribution μₘ + √99 × covₘ ÷ sd, negative contributions zeroed.
- * Every rounding that sizes the lock rounds up.
- */
+// Units in one group are fully correlated. Only asset-class groups have cross-group covariance.
 export function bookRisk(book: ClaimBook): BookRisk {
   const units = [...book.events.map(eventUnit), ...binaryUnits(book.binaries)];
   const groups = new Map<string, { deviation: bigint; assetClass: boolean }>();
@@ -211,11 +192,7 @@ export function bookRisk(book: ClaimBook): BookRisk {
   };
 }
 
-/**
- * The chance the book's winners are paid less than in full (section 8.5), by Cantelli's inequality
- * from what the book holds (premiums plus the shared reserve), at SCALE, rounded up:
- * 0 when the holdings cover the total payout, otherwise var ÷ (var + (holdings − μ)²).
- */
+// Cantelli gives an upper bound on shortfall probability from current holdings.
 export function shortfallChance(risk: BookRisk, sharedReserve: bigint): bigint {
   const holdings = risk.premiumsHeld + sharedReserve;
   if (holdings >= risk.totalPayout) return 0n;
@@ -224,7 +201,6 @@ export function shortfallChance(risk: BookRisk, sharedReserve: bigint): bigint {
   return mulDivUp(risk.variance, SCALE, risk.variance + margin * margin);
 }
 
-/** Section 9.3: a market with more than one tag joins those tags into one group; the group's key is its smallest tag. */
 export function mergeTagGroups(markets: readonly { id: string; tags: readonly string[] }[]): Map<string, string> {
   const parent = new Map<string, string>();
   const find = (tag: string): string => {

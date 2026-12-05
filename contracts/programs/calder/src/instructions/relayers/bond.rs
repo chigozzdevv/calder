@@ -5,7 +5,6 @@ use crate::errors::CalderError;
 use crate::events::BondPosted;
 use crate::state::Bond;
 
-/// Moves bond USDC from the owner into the bond token account, apart from LP money.
 pub(crate) fn post_bond<'info>(
     token_program: &Program<'info, Token>,
     owner: &Signer<'info>,
@@ -35,8 +34,6 @@ pub struct AddBond<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Sections 9.7 and 16: the wallet that posted a bond adds to it, for example to keep it at 0.5% of
-/// a growing vault.
 pub fn add_bond(ctx: Context<AddBond>, amount: u64) -> Result<()> {
     let accounts = ctx.accounts;
     post_bond(&accounts.token_program, &accounts.owner, &accounts.owner_usdc, &accounts.bond_tokens, amount)?;

@@ -1,8 +1,3 @@
-//! Where money goes: a closing position's collateral (sections 7.3, 7.4 and 24.3), the app
-//! ledger's gains and loss order (sections 12.3 and 12.4), claim sales, claim settlements,
-//! pro-rata cuts, and how a mark splits a market's open result between LPs and backers (section
-//! 12.7).
-
 use anchor_lang::prelude::*;
 
 use super::fees::split_fees;
@@ -11,8 +6,6 @@ use super::{add, bps_of_up, mul_div, mul_div_up, signed, signed_add, signed_sub,
 use crate::constants::{LIQUIDATION_FEE_BPS, MIN_BACKING_TO_LEAVE_REDUCE_ONLY};
 use crate::errors::CalderError;
 
-/// One app's ledger across all its markets (section 12): its layers and the past losses each one
-/// covered, in USDC base units.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, Default, PartialEq, Eq, InitSpace)]
 pub struct AppLedger {
     pub backing: u128,
@@ -31,8 +24,6 @@ pub struct GainUse {
     pub lps: u128,
 }
 
-/// Section 12.3: a trading gain repays LPs, refills the fee reserve, repays backers, and the rest
-/// is split by the blended cut. Backers' repayments and share accrue to the app's backing.
 pub fn apply_gain(ledger: &AppLedger, gain: u128, cut: u128) -> MathResult<(AppLedger, GainUse)> {
     let mut rest = gain;
     let lp_repaid = rest.min(ledger.lp_covered);
@@ -60,8 +51,6 @@ pub struct LossPaid {
     pub lps: u128,
 }
 
-/// Section 12.4, steps 2 to 4: what the losing traders' margin didn't cover is paid by the app's
-/// backing, then its fee reserve, then LPs (from positions' reserves or the shared reserve).
 pub fn apply_loss(ledger: &AppLedger, loss: u128) -> MathResult<(AppLedger, LossPaid)> {
     let backing = loss.min(ledger.backing);
     let fee_reserve = (loss - backing).min(ledger.fee_reserve);
@@ -76,8 +65,6 @@ pub fn apply_loss(ledger: &AppLedger, loss: u128) -> MathResult<(AppLedger, Loss
     Ok((next, LossPaid { backing, fee_reserve, lps }))
 }
 
-/// Section 11.4: an app's markets become reduce-only when its backing is used up, and leave it once
-/// backing is back above 1,000 USDC. Apps on starting capacity are exempt.
 pub fn reduce_only_after(backing: u128, was_reduce_only: bool, starting_capacity: bool) -> bool {
     if starting_capacity {
         return false;
@@ -92,14 +79,10 @@ pub fn reduce_only_after(backing: u128, was_reduce_only: bool, starting_capacity
 pub struct ClaimSale {
     pub premium_released: u128,
     pub cost_remaining: u128,
-    /// Proceeds above the released premium, paid through the loss order.
     pub trading_loss: u128,
-    /// Released premium above the proceeds.
     pub trading_gain: u128,
 }
 
-/// Section 12.4: a sale is paid first from the sold shares' own premium, released pro rata to the
-/// shares sold (rounded down, so the shares still held keep at least their cost).
 pub fn claim_sale(cost: u128, shares: u128, shares_sold: u128, proceeds: u128) -> MathResult<ClaimSale> {
     if shares_sold == 0 || shares_sold > shares {
         return Err(CalderError::InvalidAmount);
@@ -113,8 +96,6 @@ pub fn claim_sale(cost: u128, shares: u128, shares_sold: u128, proceeds: u128) -
     })
 }
 
-/// Section 12.4, step 5: the fraction cut from every winner when the claim book can pay only
-/// `available` of `owed`, at SCALE, rounded up.
 pub fn pro_rata_haircut(owed: u128, available: u128) -> MathResult<u128> {
     if owed == 0 || available >= owed {
         return Ok(0);
@@ -125,22 +106,16 @@ pub fn pro_rata_haircut(owed: u128, available: u128) -> MathResult<u128> {
     sub(SCALE, mul_div(available, SCALE, owed)?)
 }
 
-/// What a winner owed `amount` receives after the haircut, rounded down.
 pub fn after_haircut(amount: u128, haircut: u128) -> MathResult<u128> {
     sub(amount, mul_div_up(amount, haircut, SCALE)?)
 }
 
-/// One claim market at settlement, in USDC base units and shares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClaimSettlementInput {
     pub yes_shares: u128,
     pub no_shares: u128,
-    /// What each `yes` share pays at PRICE_SCALE; each `no` share pays the rest.
     pub yes_fraction: u128,
-    /// The market's held premiums.
     pub premiums: u128,
-    /// What can pay beyond the premiums: the app's backing and fee reserve, and the claim book's
-    /// shared reserve.
     pub backing: u128,
     pub fee_reserve: u128,
     pub shared_reserve: u128,
@@ -148,20 +123,13 @@ pub struct ClaimSettlementInput {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClaimSettlement {
-    /// What the market's claims pay before any cut.
     pub owed: u128,
-    /// The pro-rata cut at SCALE.
     pub haircut: u128,
-    /// What the claims are paid after the cut, each side rounded down.
     pub paid: u128,
     pub trading_gain: u128,
     pub trading_loss: u128,
 }
 
-/// Sections 8.5, 12.3 and 12.4 at a claim market's settlement: its premiums pay its winners first,
-/// then the app's backing, its fee reserve and LPs from the shared reserve, and only beyond all of
-/// them is every winner cut pro rata (step 5). Premiums above what is paid are a trading gain, and
-/// what is paid above the premiums a trading loss.
 pub fn settle_claims(input: &ClaimSettlementInput) -> MathResult<ClaimSettlement> {
     let owed_yes = claim_payout(Outcome::Yes, input.yes_shares, input.yes_fraction)?;
     let owed_no = claim_payout(Outcome::No, input.no_shares, input.yes_fraction)?;
@@ -178,9 +146,7 @@ pub fn settle_claims(input: &ClaimSettlementInput) -> MathResult<ClaimSettlement
     })
 }
 
-/// A market's results in a mark (section 12.7), from the vault's side in USDC base units, a gain
-/// positive: at the mark's prices, at its largest possible loss (for withdrawals) and at its
-/// largest possible gain (for deposits), and the fees its covers owe, counted in all three.
+// Mark results are in USDC base units. A positive result is a gain for the vault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MarkResults {
     pub value: i128,
@@ -189,10 +155,6 @@ pub struct MarkResults {
     pub fees: u128,
 }
 
-/// Section 12.7: a claim market's results for its mark: its premiums less what its claims are worth
-/// at the largest of `owed`, never more than its larger side pays, since only one side wins; its
-/// larger side paid in full less its premiums (withdrawals); and its premiums kept with nothing
-/// owed (deposits). Claims owe no borrow fees.
 pub fn claim_mark_results(premiums: u128, yes_shares: u128, no_shares: u128, owed: &[u128]) -> MathResult<MarkResults> {
     let largest = yes_shares.max(no_shares);
     let worth = owed.iter().copied().max().ok_or(CalderError::InvalidAmount)?.min(largest);
@@ -211,11 +173,7 @@ pub struct MarkShares {
     pub backers: i128,
 }
 
-/// Section 12.7: how one market's result in a mark falls to LPs and to its app's backers. A loss
-/// takes the backing layer first, the backing the market's own covers use and at most the app's
-/// backing, so the marks of an app's markets never count its backing twice, and LPs pay the rest. A
-/// gain is split by the blended cut, the backers' part rounded down. Repayments of earlier losses
-/// (section 12.3) aren't counted, since every market of the app would count them.
+// Omit historical loss repayments from marks to avoid counting them once per market.
 pub fn mark_shares(result: i128, backing_layer: u128, cut: u128) -> MathResult<MarkShares> {
     if result < 0 {
         let backers = signed(result.unsigned_abs().min(backing_layer))?;
@@ -228,17 +186,13 @@ pub fn mark_shares(result: i128, backing_layer: u128, cut: u128) -> MathResult<M
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MarkInput {
     pub results: MarkResults,
-    /// The backing the market's own covers use, at most the app's backing.
     pub backing_layer: u128,
-    /// The app's blended cut (section 12.2).
     pub cut: u128,
-    /// The app's fee reserve, its limit and the backers' cut of the market's fees (section 12.2).
     pub fee_reserve: u128,
     pub fee_reserve_limit: u128,
     pub fee_cut: u128,
 }
 
-/// One pool's part of a market's mark: at the mark's prices, for withdrawals and for deposits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PoolMark {
     pub value: i128,
@@ -252,8 +206,6 @@ pub struct MarkSplit {
     pub backers: PoolMark,
 }
 
-/// Section 12.7: a market's mark for the vault's LPs and for its app's backers: each result through
-/// `mark_shares`, plus each pool's part of the fees owed as section 12.2 splits them.
 pub fn mark_values(input: &MarkInput) -> MathResult<MarkSplit> {
     let fees = split_fees(input.results.fees, input.fee_reserve, input.fee_reserve_limit, input.fee_cut)?;
     let (lp_fees, backer_fees) = (signed(fees.lps)?, signed(fees.backers)?);
@@ -277,11 +229,8 @@ pub fn mark_values(input: &MarkInput) -> MathResult<MarkSplit> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settlement {
     pub borrow_fees_paid: u128,
-    /// The trader's loss collected from collateral: a trading gain for the app ledger.
     pub loss_collected: u128,
-    /// A loss beyond the collateral: income that never arrived (section 12.5).
     pub shortfall: u128,
-    /// The trader's profit: a trading loss for the app ledger.
     pub trader_win: u128,
     pub calder_fee_paid: u128,
     pub app_fee_paid: u128,
@@ -289,8 +238,7 @@ pub struct Settlement {
     pub to_owner: u128,
 }
 
-/// Settles a closing position: borrow fees from collateral first, then PnL, then closing fees
-/// (Calder's, then the app's), then any keeper or liquidator reward, each capped by what is left.
+// Charge borrow fees before P&L, then closing fees and any keeper reward.
 pub fn settle_position(
     collateral: u128,
     pnl_at_close: i128,
@@ -330,8 +278,6 @@ pub fn settle_position(
     })
 }
 
-/// Section 7.4: the liquidator receives 0.5% of size, capped at the collateral left after the
-/// loss; it replaces the closing fees.
 pub fn liquidate(collateral: u128, pnl_at_close: i128, borrow_owed: u128, size: u128) -> MathResult<Settlement> {
     settle_position(collateral, pnl_at_close, borrow_owed, 0, 0, bps_of_up(size, LIQUIDATION_FEE_BPS)?)
 }

@@ -27,7 +27,7 @@ import {
   type Outcome,
 } from "../src/index.ts";
 
-/** A 60-digit reference, independent of units.ts: Machin's π, Taylor series for e^x, Marsaglia's series for N. */
+// Independent 60-digit reference for the pricing math.
 const REF = 10n ** 60n;
 const TO_REF = REF / SCALE;
 
@@ -105,7 +105,6 @@ function refLn(x: bigint): bigint {
   return k * REF_LN2 + 2n * sum;
 }
 
-/** |value at 1e18 − reference at 1e60| in units of 1e−18. */
 const error = (value: bigint, reference: bigint) => Number(abs(value * TO_REF - reference)) / Number(TO_REF);
 
 describe("integer algorithms against the 60-digit reference", () => {

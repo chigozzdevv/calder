@@ -23,12 +23,6 @@ pub struct VoidEventMarket<'info> {
     pub shared_reserve: Box<Account<'info, SharedReserve>>,
 }
 
-/// Sections 9.5, 9.8 and 17.1: the council voids an event market whose venue changed its rules or
-/// close time after listing, when it judges the change material, or one the venue hasn't resolved
-/// within the network's void timeout of its close (60 days on mainnet). Claims are refunded at cost
-/// from the market's held premiums. A posted result still in its dispute window is set aside; a
-/// disputed market is decided instead. NotTriggered when neither condition holds. The remaining
-/// accounts are the market's claim book groups, as for `settle_event_market`.
 pub fn void_event_market<'info>(ctx: Context<'_, '_, '_, 'info, VoidEventMarket<'info>>) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let accounts = &mut *ctx.accounts;

@@ -1,5 +1,4 @@
-//! Checks src/math against the shared vectors in vectors/*.json, with the same per-function
-//! adapters as packages/core/test/vectors.test.ts, so on-chain and off-chain math can't drift apart.
+// Run the same protocol vectors as packages/core.
 
 use std::fs;
 use std::path::PathBuf;
@@ -161,7 +160,6 @@ fn array(value: &Value) -> &Vec<Value> {
     value.as_array().unwrap_or_else(|| panic!("expected an array, got {value}"))
 }
 
-/// formatUnits from packages/core/src/units.ts for a non-negative value.
 fn format_units(value: u128, decimals: usize) -> String {
     let digits = format!("{value:0>width$}", width = decimals + 1);
     let (whole, fraction) = digits.split_at(digits.len() - decimals);
@@ -1127,8 +1125,7 @@ fn field<'a>(expected: &'a Value, path: &str) -> &'a str {
     value.as_str().unwrap_or_else(|| panic!("field {path} is not an integer string"))
 }
 
-/// The exact value, read at `scale` decimals, is within the tolerance (by default half a unit of
-/// the figure's last digit) of the spec's figure.
+// Default tolerance is half a unit in the last displayed digit.
 fn rounds_to_figure(exact: i128, figure: &Value) -> bool {
     let target = digits(text(&figure["figure"]));
     let tolerance = if figure["tolerance"].is_null() { None } else { Some(digits(text(&figure["tolerance"]))) };
