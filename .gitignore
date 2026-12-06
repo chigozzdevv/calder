@@ -16,6 +16,7 @@ test-ledger/
 .env
 .env.*
 !.env.example
+/.keys/
 
 .DS_Store
 *.log

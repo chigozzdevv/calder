@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 export const VENUE = "polymarket";
 const SCALE = 1_000_000n;
 const QUOTE_DEPTH = 500n * SCALE * SCALE;
-const UMA_SCALE = 1_000_000_000_000_000_000n;
 
 interface Level {
   price: bigint;
@@ -154,13 +153,16 @@ export class Polymarket {
     const resolution = object(data[0]);
     if (resolution.condition_id !== market.conditionId) throw new Error("Polymarket returned a resolution for a different market");
     if (resolution.status !== "resolved") return null;
-    const raw = string(resolution.price);
-    if (!/^\d{1,19}$/.test(raw)) throw new Error("Unsupported Polymarket payout");
-    const scaled = BigInt(raw) * SCALE;
-    const yesFraction = scaled / UMA_SCALE;
-    if (yesFraction > SCALE || scaled % UMA_SCALE || market.outcomePrices.length !== 2 ||
+    const payouts: unknown = resolution.payouts;
+    if (!Array.isArray(payouts) || payouts.length !== 2 ||
+        !payouts.every((amount) => Number.isSafeInteger(amount) && amount >= 0 && amount <= Number(SCALE))) {
+      throw new Error("Invalid Polymarket payout amounts");
+    }
+    const yesFraction = BigInt(payouts[market.yesIndex]);
+    const noFraction = BigInt(payouts[1 - market.yesIndex]);
+    if (yesFraction + noFraction !== SCALE || market.outcomePrices.length !== 2 ||
         units(market.outcomePrices[market.yesIndex]) !== yesFraction ||
-        units(market.outcomePrices[1 - market.yesIndex]) !== SCALE - yesFraction) {
+        units(market.outcomePrices[1 - market.yesIndex]) !== noFraction) {
       throw new Error("Polymarket payout differs from the market record or is not representable");
     }
     return yesFraction;

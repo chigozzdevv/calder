@@ -1,12 +1,32 @@
 import { AnchorProvider, Wallet } from "@coral-xyz/anchor";
 import { loadCalderProgram } from "@calder/bindings";
-import { Connection, PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
+import { Connection, PublicKey, SYSVAR_CLOCK_PUBKEY, TransactionExpiredTimeoutError } from "@solana/web3.js";
 import type { Keypair } from "@solana/web3.js";
 import { requireEnv } from "./config.ts";
 
+class CalderProvider extends AnchorProvider {
+  override async sendAndConfirm(...args: Parameters<AnchorProvider["sendAndConfirm"]>): Promise<string> {
+    try {
+      return await super.sendAndConfirm(...args);
+    } catch (error) {
+      if (!(error instanceof TransactionExpiredTimeoutError)) throw error;
+      const commitment = args[2]?.commitment ?? this.opts.commitment;
+      if (commitment !== "confirmed" && commitment !== "finalized") throw error;
+      const { value: [status] } = await this.connection.getSignatureStatuses(
+        [error.signature], { searchTransactionHistory: true },
+      ).catch(() => { throw error; });
+      if (status?.err === null && (status.confirmationStatus === "finalized" ||
+        (commitment === "confirmed" && status.confirmationStatus === "confirmed"))) {
+        return error.signature;
+      }
+      throw error;
+    }
+  }
+}
+
 export function calderProgram(wallet?: Keypair) {
   const connection = new Connection(requireEnv("CALDER_RPC_URL"), "confirmed");
-  const provider = wallet ? new AnchorProvider(connection, new Wallet(wallet), {
+  const provider = wallet ? new CalderProvider(connection, new Wallet(wallet), {
     commitment: "confirmed", preflightCommitment: "confirmed",
   }) : { connection };
   return loadCalderProgram(provider);

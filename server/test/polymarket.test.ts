@@ -46,14 +46,16 @@ test("signs only reviewed listings and depth-averages the YES order book", async
 });
 
 test("requires a final resolution for the same condition and checks the YES fraction", async () => {
-  let row = { condition_id: conditionId, status: "posed", price: "500000000000000000" };
+  let row = { condition_id: conditionId, status: "posed", payouts: [750_000, 250_000] };
   const venue = new Polymarket(async (input) => new URL(input.toString()).hostname === "gamma-api.polymarket.com"
-    ? Response.json({ ...gamma, closed: true, outcomePrices: '["0.5","0.5"]', umaResolutionStatus: "resolved" })
+    ? Response.json({ ...gamma, closed: true, outcomePrices: '["0.75","0.25"]', umaResolutionStatus: "resolved" })
     : Response.json({ data: [row] }));
   const market = await venue.market("123");
   assert.equal(await venue.finalResult(market), null);
   row = { ...row, status: "resolved" };
-  assert.equal(await venue.finalResult(market), 500_000n);
-  row = { ...row, price: "1000000000000000000" };
+  assert.equal(await venue.finalResult(market), 250_000n);
+  row = { ...row, payouts: [250_000, 750_000] };
+  await assert.rejects(venue.finalResult(market), /differs/);
+  row = { ...row, payouts: [750_000, 250_001] };
   await assert.rejects(venue.finalResult(market), /differs/);
 });
