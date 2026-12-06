@@ -9,11 +9,13 @@
     "start:keeper": "node src/keeper/index.ts",
     "inspect:polymarket": "node src/relayer/venues/inspect.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --test test/*.test.ts",
+    "start:demo-authorization": "node src/demo/authorize.ts"
   },
   "dependencies": {
     "@calder/bindings": "workspace:*",
     "@coral-xyz/anchor": "0.31.1",
-    "@solana/web3.js": "1.98.4"
+    "@solana/web3.js": "1.98.4",
+    "@calder/sdk": "workspace:*"
   }
 }
