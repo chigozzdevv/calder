@@ -55,3 +55,17 @@ Position owners can close an existing perp with a fresh Pyth price-update accoun
 const position = await calder.positions.get(positionAddress);
 const { signature } = await position.close({ priceUpdate, limitPrice });
 ```
+
+For a perp open, the app server signs the owner's order and the trader binds it with a fresh Pyth update. The caller supplies the oracle price in the feed's native precision and the position amounts in USDC base units.
+
+```ts
+const order = {
+  side: "long", size: 500_000n, collateral: 10_000_000n,
+  price, slippageBps: 100n, autoRenew: false, nonce: 0n,
+};
+const approval = await app.authorizePerp({ ...order, owner, market, expiresAt }, signer);
+const quote = await calder.perps.quote(market, order);
+const { address, signature } = await quote.bind({ approval, priceUpdate });
+```
+
+Both `quote` methods currently prepare the supplied order. The caller obtains the Pyth update and price or the signed venue update. The program verifies the update and calculates the execution price.

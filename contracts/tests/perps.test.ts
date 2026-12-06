@@ -9,11 +9,11 @@ import {
   getAssociatedTokenAddressSync,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
-import { Keypair, PublicKey, SystemProgram, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction } from "@solana/web3.js";
+import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { pnl, reserveOf, tradingFee } from "../../packages/core/src/index.ts";
 import { createCalder } from "../../packages/sdk/src/index.ts";
 import type { Calder } from "../target/types/calder.ts";
-import { amount, bn, hash, localCalder, readCalderIdl, readyChange, signCalderMessage, u64, UPGRADEABLE_LOADER, USDC, usdcAccount, USDC_MINT } from "./fixtures/calder.ts";
+import { amount, bn, hash, localCalder, readCalderIdl, readyChange, u64, UPGRADEABLE_LOADER, USDC, usdcAccount, USDC_MINT } from "./fixtures/calder.ts";
 import { validatorTime } from "./fixtures/localnet.ts";
 import type { GenesisAccount } from "./fixtures/localnet.ts";
 
@@ -143,24 +143,16 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
   const nonce = 1n;
   const position = pda("cover", app.toBuffer(), trader.publicKey.toBuffer(), u64(nonce));
   const escrow = pda("escrow", position.toBuffer());
-  const tradeAccounts = {
-    ...vaultAccounts, ...backingAccounts, market, feed, position, escrow,
-    owner: trader.publicKey, ownerUsdc: traderUsdc, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, systemProgram,
-  };
   const openTime = await validatorTime(connection);
   const expiresAt = openTime + 25n;
-  const approvalFields = Buffer.concat([
-    trader.publicKey.toBuffer(), market.toBuffer(), Buffer.from([0]),
-    u64(SIZE), u64(COLLATERAL), u64(OPEN_PRICE), Buffer.from([0]), u64(nonce), u64(expiresAt),
-  ]);
-  const approval = signCalderMessage(appSigner, "perp", approvalFields);
-  const openTx = await program.methods.bindPosition({
-    side: { long: {} }, size: bn(SIZE), collateral: bn(COLLATERAL), price: bn(OPEN_PRICE),
-    slippageBps: bn(25n), autoRenew: false, nonce: bn(nonce),
-  }, { autoRenew: false, expiresAt: bn(expiresAt) }).accountsStrict({
-    ...tradeAccounts, appAddress: null, protocol, usdcMint: USDC_MINT,
-    fill: pda("fill", market.toBuffer(), u64(0n)), priceUpdate: priceAddress(OPEN_PRICE, openTime),
-  }).preInstructions([approval]).signers([trader]).rpc();
+  const sdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: connection.rpcEndpoint });
+  const sdkApp = await sdk.apps.get(app);
+  const order = { side: "long" as const, size: SIZE, collateral: COLLATERAL, price: OPEN_PRICE,
+    slippageBps: 25n, autoRenew: false, nonce };
+  const approval = await sdkApp.authorizePerp({ ...order, owner: trader.publicKey, market, expiresAt }, appSigner);
+  const { signature: openTx } = await (await sdk.perps.quote(market, order)).bind({
+    approval, priceUpdate: priceAddress(OPEN_PRICE, openTime),
+  });
 
   const [opened, bound] = await Promise.all([program.account.position.fetch(position), event("positionBound", openTx)]);
   const openFees = tradingFee(SIZE, CALDER_FEE_BPS) + tradingFee(SIZE, APP_FEE_BPS);
@@ -173,7 +165,6 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
   assert.equal(amount((await program.account.vault.fetch(vault)).positionsWorstCase), amount(opened.reserve));
 
   const closeTime = await validatorTime(connection);
-  const sdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: connection.rpcEndpoint });
   const sdkPosition = await sdk.positions.get(position);
   const { signature: closeTx } = await sdkPosition.close({ priceUpdate: priceAddress(CLOSE_PRICE, closeTime), limitPrice: CLOSE_PRICE });
 

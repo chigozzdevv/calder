@@ -20,6 +20,10 @@ export type ClaimAuthorization = {
   nonce: bigint;
   expiresAt: bigint;
 };
+export type PerpAuthorization = {
+  owner: PublicKey; market: PublicKey; side: "long" | "short";
+  size: bigint; collateral: bigint; price: bigint; autoRenew: boolean; nonce: bigint; expiresAt: bigint;
+};
 
 export type SignedApproval = { publicKey: string; message: string; signature: string; expiresAt: string };
 export type VenueUpdate = {
@@ -85,6 +89,10 @@ export function authorizeClaim(network: Network, signer: Keypair, order: ClaimAu
     u64(order.shares), u64(order.maxCost), u64(order.nonce), u64(order.expiresAt),
   ]);
   const message = signedMessage(network, "claim", fields);
+  return signApproval(signer, message, order.expiresAt);
+}
+
+function signApproval(signer: Keypair, message: Buffer, expiresAt: bigint) {
   const key = createPrivateKey({ type: "pkcs8", format: "der", key: Buffer.concat([
     Buffer.from("302e020100300506032b657004220420", "hex"), signer.secretKey.subarray(0, 32),
   ]) });
@@ -92,8 +100,19 @@ export function authorizeClaim(network: Network, signer: Keypair, order: ClaimAu
     publicKey: signer.publicKey.toBase58(),
     message: message.toString("base64"),
     signature: sign(null, message, key).toString("base64"),
-    expiresAt: order.expiresAt.toString(),
+    expiresAt: expiresAt.toString(),
   };
+}
+
+function perpFields(order: PerpAuthorization) {
+  if (order.side !== "long" && order.side !== "short") throw new Error("Invalid side");
+  return Buffer.concat([order.owner.toBuffer(), order.market.toBuffer(), Buffer.from([order.side === "long" ? 0 : 1]),
+    u64(order.size), u64(order.collateral), u64(order.price), Buffer.from([order.autoRenew ? 1 : 0]),
+    u64(order.nonce), u64(order.expiresAt)]);
+}
+
+export function authorizePerp(network: Network, signer: Keypair, order: PerpAuthorization) {
+  return signApproval(signer, signedMessage(network, "perp", perpFields(order)), order.expiresAt);
 }
 
 export async function createCalder({ network, wallet, rpcUrl, commitment = "confirmed" }: CalderOptions) {
@@ -144,6 +163,15 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
         const now = Math.floor(Date.now() / 1000);
         if (order.expiresAt <= BigInt(now)) throw new Error("Authorization has expired");
         return authorizeClaim(network, signer, order);
+      },
+      async authorizePerp(order: PerpAuthorization, signer: Keypair) {
+        const current = await program.account.app.fetch(address);
+        if (!current.authorization.signer?.[0].equals(signer.publicKey)) throw new Error("Signer is not authorized for this app");
+        if (current.paused || current.reduceOnly) throw new Error("App is not accepting new trades");
+        const market = await program.account.perpMarket.fetch(order.market);
+        if (!market.app.equals(address)) throw new Error("Market does not belong to this app");
+        if (order.expiresAt <= BigInt(Math.floor(Date.now() / 1000))) throw new Error("Authorization has expired");
+        return authorizePerp(network, signer, order);
       },
     };
   };
@@ -232,6 +260,44 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
               tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
             }).remainingAccounts(groups).preInstructions([appInstruction, relayInstruction]).rpc();
             return { address: claimAddress, signature };
+          },
+        };
+      },
+    },
+    perps: {
+      async quote(marketAddress: PublicKey, order: Omit<PerpAuthorization, "owner" | "market" | "expiresAt"> & { slippageBps: bigint }) {
+        if (order.side !== "long" && order.side !== "short") throw new Error("Invalid side");
+        if (order.size <= 0n || order.collateral <= 0n) throw new Error("Size and collateral must be positive");
+        const market = await program.account.perpMarket.fetch(marketAddress);
+        const position = pda("cover", market.app.toBuffer(), wallet.publicKey.toBuffer(), u64(order.nonce));
+        return {
+          market: marketAddress, position, order,
+          async bind({ approval, priceUpdate }: { approval: SignedApproval; priceUpdate: PublicKey }) {
+            const current = await program.account.perpMarket.fetch(marketAddress);
+            const [app, vaultState] = await Promise.all([
+              program.account.app.fetch(current.app), program.account.vault.fetch(vault),
+            ]);
+            const key = app.authorization.signer?.[0];
+            if (!key || key.toBase58() !== approval.publicKey) throw new Error("Invalid app signer");
+            const expiresAt = BigInt(approval.expiresAt);
+            const fields = perpFields({ ...order, owner: wallet.publicKey, market: marketAddress, expiresAt });
+            const signed = instruction(key, signedMessage(network, "perp", fields), approval.message, approval.signature);
+            const signature = await program.methods.bindPosition({
+              side: order.side === "long" ? { long: {} } : { short: {} },
+              size: new BN(order.size.toString()), collateral: new BN(order.collateral.toString()),
+              price: new BN(order.price.toString()), slippageBps: new BN(order.slippageBps.toString()),
+              autoRenew: order.autoRenew, nonce: new BN(order.nonce.toString()),
+            }, { autoRenew: order.autoRenew, expiresAt: new BN(expiresAt.toString()) }).accountsStrict({
+              owner: wallet.publicKey, appAddress: null, protocol, app: current.app,
+              backing: pda("backing", current.app.toBuffer()), market: marketAddress, feed: current.feed,
+              vault, sharedReserve: pda("shared-reserve"), usdcMint: vaultState.usdcMint,
+              position, escrow: pda("escrow", position.toBuffer()),
+              fill: pda("fill", marketAddress.toBuffer(), current.fills.toArrayLike(Buffer, "le", 8)),
+              ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, wallet.publicKey),
+              vaultTokens: vaultState.tokens, priceUpdate, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+              tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+            }).preInstructions([signed]).rpc();
+            return { address: position, signature };
           },
         };
       },
