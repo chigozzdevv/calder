@@ -52,10 +52,28 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
   const pda = (seed: string, ...parts: Uint8Array[]) => PublicKey.findProgramAddressSync([Buffer.from(seed), ...parts], program.programId)[0];
   const protocol = pda("protocol");
   const vault = pda("vault");
+  const getApp = async (address: PublicKey) => {
+    const account = await program.account.app.fetch(address);
+    return {
+      address,
+      account,
+      async authorize(order: ClaimAuthorization, signer: Keypair) {
+        const current = await program.account.app.fetch(address);
+        if (!current.authorization.signer?.[0].equals(signer.publicKey)) throw new Error("Signer is not authorized for this app");
+        if (current.paused || current.reduceOnly) throw new Error("App is not accepting new trades");
+        const market = await program.account.eventMarket.fetch(order.market);
+        if (!market.app.equals(address)) throw new Error("Market does not belong to this app");
+        const now = Math.floor(Date.now() / 1000);
+        if (order.expiresAt <= BigInt(now)) throw new Error("Authorization has expired");
+        return authorizeClaim(network, signer, order);
+      },
+    };
+  };
 
   return {
     program,
     apps: {
+      get: getApp,
       async create({ name, feeBps, publicKey }: { name: string; feeBps: number; publicKey: PublicKey }) {
         if (!Number.isSafeInteger(feeBps) || feeBps < 0) throw new RangeError("feeBps must be a non-negative integer");
         const state = await program.account.protocol.fetch(protocol);
@@ -68,7 +86,7 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
           lockedBacking: pda("locked-backing", app.toBuffer()),
           tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
         }).rpc();
-        return { address: app, id: id.toString(), signature };
+        return { ...await getApp(app), id: id.toString(), signature };
       },
     },
     claims: {
