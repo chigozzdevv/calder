@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EventParser } from "@coral-xyz/anchor";
+import { EventParser, Wallet } from "@coral-xyz/anchor";
 import type { IdlEvents } from "@coral-xyz/anchor";
 import {
   createAssociatedTokenAccountInstruction,
@@ -11,6 +11,7 @@ import {
 } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction } from "@solana/web3.js";
 import { pnl, reserveOf, tradingFee } from "../../packages/core/src/index.ts";
+import { createCalder } from "../../packages/sdk/src/index.ts";
 import type { Calder } from "../target/types/calder.ts";
 import { amount, bn, hash, localCalder, readCalderIdl, readyChange, signCalderMessage, u64, UPGRADEABLE_LOADER, USDC, usdcAccount, USDC_MINT } from "./fixtures/calder.ts";
 import { validatorTime } from "./fixtures/localnet.ts";
@@ -172,10 +173,9 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
   assert.equal(amount((await program.account.vault.fetch(vault)).positionsWorstCase), amount(opened.reserve));
 
   const closeTime = await validatorTime(connection);
-  const closeTx = await program.methods.closePosition(null, bn(CLOSE_PRICE), null).accountsStrict({
-    ...tradeAccounts, closer: trader.publicKey, payer: admin.publicKey,
-    fill: pda("fill", market.toBuffer(), u64(1n)), priceUpdate: priceAddress(CLOSE_PRICE, closeTime),
-  }).signers([trader]).rpc();
+  const sdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: connection.rpcEndpoint });
+  const sdkPosition = await sdk.positions.get(position);
+  const { signature: closeTx } = await sdkPosition.close({ priceUpdate: priceAddress(CLOSE_PRICE, closeTime), limitPrice: CLOSE_PRICE });
 
   const closed = await event("positionClosed", closeTx);
   const profit = pnl("long", amount(opened.quantity), amount(opened.entryPrice), CLOSE_PRICE, amount(opened.reserve));

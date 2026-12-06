@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { Wallet } from "@coral-xyz/anchor";
 import type { Program } from "@coral-xyz/anchor";
 import {
   createAssociatedTokenAccountInstruction,
@@ -9,9 +10,10 @@ import {
   getAssociatedTokenAddressSync,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
-import { Keypair, PublicKey, sendAndConfirmTransaction, SystemProgram, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction } from "@solana/web3.js";
+import { Keypair, PublicKey, SystemProgram, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction } from "@solana/web3.js";
 import type { Connection } from "@solana/web3.js";
 import { tradingFee } from "../../packages/core/src/index.ts";
+import { createCalder } from "../../packages/sdk/src/index.ts";
 import type { Calder } from "../target/types/calder.ts";
 import {
   amount, bn, hash, localCalder, readCalderIdl, readyChange, signCalderMessage, u64,
@@ -179,16 +181,20 @@ for (const challenged of [false, true]) {
     const nonce = 0n;
     const claim = pda("cover", app.toBuffer(), trader.publicKey.toBuffer(), u64(nonce));
     const buyQuote = quote(await validatorTime(connection));
-    const order = { outcome: { yes: {} }, shares: bn(SHARES), maxCost: bn(MAX_COST), nonce: bn(nonce) };
-    const approvalFields = Buffer.concat([
-      trader.publicKey.toBuffer(), market.toBuffer(), program.coder.types.encode("claimOrder", order), u64(closesAt),
-    ]);
     const signedQuote = signCalderMessage(relayerKeys[0], "update", program.coder.types.encode("signedUpdate", buyQuote));
-    const buy = await program.methods.bindEventClaim(order, buyQuote, { expiresAt: bn(closesAt) }).accountsStrict({
-      ...settlementAccounts, owner: trader.publicKey, appAddress: null, protocol, relayer, claim,
-      fill: pda("fill", market.toBuffer(), u64(0n)), ownerUsdc: traderUsdc, vaultTokens, instructions, tokenProgram, systemProgram,
-    }).remainingAccounts(groups).preInstructions([signCalderMessage(appSigner, "claim", approvalFields), signedQuote]).transaction();
-    await sendAndConfirmTransaction(connection, buy, [trader], provider.opts);
+    const sdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: connection.rpcEndpoint });
+    const quoteOrder = { outcome: "yes" as const, shares: SHARES, maxCost: MAX_COST, nonce };
+    const sdkApp = await sdk.apps.get(app);
+    const approval = await sdkApp.authorize({ ...quoteOrder, owner: trader.publicKey, market, expiresAt: closesAt }, appSigner);
+    const sdkQuote = await sdk.events.quote(market, quoteOrder);
+    const { signature: buy } = await sdkQuote.bind({ approval, venueUpdate: {
+      update: { venue: VENUE, venueMarket: VENUE_MARKET, bid: 290_000, ask: 300_000,
+        bidDepth: Number(500n * USDC), askDepth: Number(500n * USDC), readAt: Number(buyQuote.readAt.toString()) },
+      signer: relayerKeys[0].publicKey.toBase58(),
+      signature: signedQuote.data.subarray(48, 112).toString("base64"),
+      message: signedQuote.data.subarray(112).toString("base64"),
+    } });
+    assert.ok(buy);
     const purchased = await program.account.claim.fetch(claim);
     assert.equal(amount(purchased.shares), SHARES);
     assert.equal(amount(purchased.cost), BUY_COST);
@@ -269,7 +275,8 @@ for (const challenged of [false, true]) {
     const beforeRedeem = afterBuy + (challenged ? BOND : 0n);
     assert.equal(await tokenBalance(traderUsdc, settledConnection), beforeRedeem);
     const vaultBeforeRedeem = await tokenBalance(vaultTokens, settledConnection);
-    await redeem(settledProgram);
+    const settledSdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: settledConnection.rpcEndpoint });
+    await (await settledSdk.claims.get(claim)).redeem();
     assert.equal(await tokenBalance(traderUsdc, settledConnection), beforeRedeem + SHARES);
     assert.equal(await tokenBalance(vaultTokens, settledConnection), vaultBeforeRedeem - SHARES);
     assert.equal(await settledConnection.getAccountInfo(claim), null);
