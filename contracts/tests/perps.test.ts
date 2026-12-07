@@ -144,14 +144,14 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
   const position = pda("cover", app.toBuffer(), trader.publicKey.toBuffer(), u64(nonce));
   const escrow = pda("escrow", position.toBuffer());
   const openTime = await validatorTime(connection);
-  const expiresAt = openTime + 25n;
   const sdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: connection.rpcEndpoint });
   const sdkApp = await sdk.apps.get(app);
   const order = { side: "long" as const, size: SIZE, collateral: COLLATERAL, price: OPEN_PRICE,
     slippageBps: 25n, autoRenew: false, nonce };
-  const approval = await sdkApp.authorizePerp({ ...order, owner: trader.publicKey, market, expiresAt }, appSigner);
   const { signature: openTx } = await (await sdk.perps.quote(market, order)).bind({
-    approval, priceUpdate: priceAddress(OPEN_PRICE, openTime),
+    approval: () => sdkApp.authorizePerp({ ...order, owner: trader.publicKey, market,
+      expiresAt: () => BigInt(Math.floor(Date.now() / 1000) + 25) }, appSigner),
+    priceUpdate: priceAddress(OPEN_PRICE, openTime),
   });
 
   const [opened, bound] = await Promise.all([program.account.position.fetch(position), event("positionBound", openTx)]);

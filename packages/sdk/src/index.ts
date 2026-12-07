@@ -158,14 +158,15 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
         if (expiresAt <= BigInt(now)) throw new Error("Authorization has expired");
         return authorizeClaim(network, signer, { ...order, expiresAt });
       },
-      async authorizePerp(order: PerpAuthorization, signer: Keypair) {
+      async authorizePerp(order: Omit<PerpAuthorization, "expiresAt"> & { expiresAt: bigint | (() => bigint) }, signer: Keypair) {
         const current = await program.account.app.fetch(address);
         if (!current.authorization.signer?.[0].equals(signer.publicKey)) throw new Error("Signer is not authorized for this app");
         if (current.paused || current.reduceOnly) throw new Error("App is not accepting new trades");
         const market = await program.account.perpMarket.fetch(order.market);
         if (!market.app.equals(address)) throw new Error("Market does not belong to this app");
-        if (order.expiresAt <= BigInt(Math.floor(Date.now() / 1000))) throw new Error("Authorization has expired");
-        return authorizePerp(network, signer, order);
+        const expiresAt = typeof order.expiresAt === "function" ? order.expiresAt() : order.expiresAt;
+        if (expiresAt <= BigInt(Math.floor(Date.now() / 1000))) throw new Error("Authorization has expired");
+        return authorizePerp(network, signer, { ...order, expiresAt });
       },
     };
   };
@@ -276,16 +277,17 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
         const position = pda("cover", market.app.toBuffer(), wallet.publicKey.toBuffer(), u64(order.nonce));
         return {
           market: marketAddress, position, order,
-          async bind({ approval, priceUpdate }: { approval: SignedApproval; priceUpdate: PriceUpdateSource }) {
+          async bind({ approval, priceUpdate }: { approval: SignedApproval | (() => Promise<SignedApproval>); priceUpdate: PriceUpdateSource }) {
             const current = await program.account.perpMarket.fetch(marketAddress);
             const [app, vaultState] = await Promise.all([
               program.account.app.fetch(current.app), program.account.vault.fetch(vault),
             ]);
             const key = app.authorization.signer?.[0];
-            if (!key || key.toBase58() !== approval.publicKey) throw new Error("Invalid app signer");
-            const expiresAt = BigInt(approval.expiresAt);
+            const freshApproval = typeof approval === "function" ? await approval() : approval;
+            if (!key || key.toBase58() !== freshApproval.publicKey) throw new Error("Invalid app signer");
+            const expiresAt = BigInt(freshApproval.expiresAt);
             const fields = perpFields({ ...order, owner: wallet.publicKey, market: marketAddress, expiresAt });
-            const signed = instruction(key, signedMessage(network, "perp", fields), approval.message, approval.signature);
+            const signed = instruction(key, signedMessage(network, "perp", fields), freshApproval.message, freshApproval.signature);
             const prepared = typeof priceUpdate === "function" ? await priceUpdate() : priceUpdate;
             const update = "blockhash" in prepared ? prepared.address : prepared;
             const transaction = await program.methods.bindPosition({
