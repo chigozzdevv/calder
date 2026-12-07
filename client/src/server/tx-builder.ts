@@ -1,0 +1,730 @@
+import { createHash } from "node:crypto";
+import { BN, utils } from "@coral-xyz/anchor";
+import type { Calder } from "@calder/bindings";
+import type { IdlTypes } from "@coral-xyz/anchor";
+import {
+  authorizeClaim,
+  authorizePerp,
+  type Network,
+} from "@calder/sdk";
+import {
+  EVENT_LIMITS,
+  PRICE_SCALE,
+  TIERS,
+  USDC,
+  calderFeeBps,
+  claimCost,
+  eventClaimPrice,
+  openPrice,
+  skewSpread,
+  tradingFee,
+} from "@calder/core";
+import {
+  TOKEN_PROGRAM_ID,
+  createAssociatedTokenAccountIdempotentInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
+import {
+  ComputeBudgetProgram,
+  Ed25519Program,
+  Keypair,
+  PublicKey,
+  SYSVAR_INSTRUCTIONS_PUBKEY,
+  SystemProgram,
+  Transaction,
+} from "@solana/web3.js";
+import type { PrepareTxResponse } from "@/lib/types";
+import { derivePda, getCalderProgram, invalidateReadCaches, u64Le } from "./calder";
+import {
+  getDemoTraderKeypair,
+  getPerpAppSignerKeypair,
+  getPredictionAppSignerKeypair,
+  getServerConfig,
+} from "./env";
+import { fetchPolymarketSnapshot, signVenueUpdate } from "./polymarket";
+import { submitSignedTransaction } from "./net";
+import { ensureFreshPythPrice, getPythPriceAccount, readLivePythOracle } from "./pyth";
+
+function ed25519VerifyIx(pubkey: PublicKey, messageBase64: string, signatureBase64: string) {
+  return Ed25519Program.createInstructionWithPublicKey({
+    publicKey: pubkey.toBytes(),
+    message: Buffer.from(messageBase64, "base64"),
+    signature: Buffer.from(signatureBase64, "base64"),
+  });
+}
+
+function nextNonce(): bigint {
+  return BigInt(Date.now()) * 1_000n + BigInt(Math.floor(Math.random() * 1_000));
+}
+
+async function resolveRiskGroups(
+  program: Awaited<ReturnType<typeof getCalderProgram>>,
+  roots: IdlTypes<Calder>["groupKey"][],
+) {
+  const found = new Map<string, PublicKey>();
+  for (let key of roots) {
+    const visited = new Set<string>();
+    while (true) {
+      let group: PublicKey;
+      if (key.tag) {
+        group = derivePda("group", Buffer.from([1]), Buffer.from(key.tag[0]));
+      } else {
+        const index = ["crypto", "metals", "fx", "equities"].findIndex(
+          (name) => key.assetClass && name in key.assetClass[0],
+        );
+        if (index < 0) throw new Error("Unknown risk group");
+        const payload = Buffer.alloc(32);
+        payload[0] = index;
+        group = derivePda("group", Buffer.from([0]), payload);
+      }
+      const id = group.toBase58();
+      if (visited.has(id)) throw new Error("Cycle in risk groups");
+      if (found.has(id)) break;
+      visited.add(id);
+      found.set(id, group);
+      const state = await program.account.riskGroup.fetch(group);
+      if (!state.mergedInto) break;
+      key = state.mergedInto;
+    }
+  }
+  return [...found.values()].map((pubkey) => ({ pubkey, isSigner: false, isWritable: true }));
+}
+
+async function finalizePreparedOrDemo(params: {
+  tx: Transaction;
+  owner: PublicKey;
+  executeDemo: boolean;
+  demoSigner?: Keypair | null;
+  summary: Record<string, string | number>;
+  targetAddress?: string;
+  nonce?: string;
+  pythPublished?: boolean;
+  pythSignatures?: string[];
+  minContextSlot?: number;
+}): Promise<PrepareTxResponse> {
+  const program = await getCalderProgram();
+  const connection = program.provider.connection;
+  const latest = await connection.getLatestBlockhash("confirmed");
+  params.tx.feePayer = params.owner;
+  params.tx.recentBlockhash = latest.blockhash;
+
+  if (params.executeDemo) {
+    const signer = params.demoSigner ?? getDemoTraderKeypair();
+    if (!signer || !signer.publicKey.equals(params.owner)) {
+      throw new Error("Demo signer is unavailable or does not match requested owner");
+    }
+    params.tx.sign(signer);
+    const sigBytes = params.tx.signature;
+    if (!sigBytes) throw new Error("Failed to sign demo transaction");
+    const signature = utils.bytes.bs58.encode(sigBytes);
+    await submitSignedTransaction(connection, Buffer.from(params.tx.serialize()), signature, "confirmed", {
+      preflightCommitment: "processed",
+      minContextSlot: params.minContextSlot,
+    });
+    invalidateReadCaches();
+    return {
+      mode: "demo",
+      signature,
+      summary: params.summary,
+      targetAddress: params.targetAddress,
+      nonce: params.nonce,
+      pythPublished: params.pythPublished,
+      pythSignatures: params.pythSignatures,
+    };
+  }
+
+  return {
+    mode: "wallet",
+    transactionBase64: params.tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64"),
+    summary: params.summary,
+    targetAddress: params.targetAddress,
+    nonce: params.nonce,
+    blockhash: latest.blockhash,
+    lastValidBlockHeight: latest.lastValidBlockHeight,
+    pythPublished: params.pythPublished,
+    pythSignatures: params.pythSignatures,
+  };
+}
+
+export async function prepareOpenPerpTx(input: {
+  ownerStr: string;
+  marketStr: string;
+  side: "long" | "short";
+  collateralUsd: number;
+  sizeUsd?: number;
+  leverage?: number;
+  slippageBps?: number;
+  autoRenew?: boolean;
+  executeDemo: boolean;
+}): Promise<PrepareTxResponse> {
+  const cfg = getServerConfig();
+  const owner = new PublicKey(input.ownerStr);
+  const marketPubkey = new PublicKey(input.marketStr);
+  const program = await getCalderProgram();
+
+  const protocol = derivePda("protocol");
+  const vault = derivePda("vault");
+  const sharedReserve = derivePda("shared-reserve");
+
+  const market = await program.account.perpMarket.fetch(marketPubkey);
+  const [app, feed, vaultState] = await Promise.all([
+    program.account.app.fetch(market.app),
+    program.account.feed.fetch(market.feed),
+    program.account.vault.fetch(vault),
+  ]);
+
+  const appSignerKey = app.authorization && "signer" in app.authorization && app.authorization.signer?.[0];
+  const signerKeypair = getPerpAppSignerKeypair();
+  if (!signerKeypair || !appSignerKey || !appSignerKey.equals(signerKeypair.publicKey)) {
+    throw new Error("Server is missing the authorized signer key for this Perp app");
+  }
+
+  const pythRes = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: feed.exponent });
+  const feedHex = Buffer.from(feed.pythFeedId).toString("hex");
+  const oracle = await readLivePythOracle(feed.exponent, feedHex);
+  if (oracle.price <= 0) throw new Error("Unable to read live Pyth price");
+
+  const resolvedSizeUsd = input.sizeUsd && input.sizeUsd > 0 ? input.sizeUsd : input.collateralUsd * (input.leverage ?? 1);
+  const collateral = BigInt(Math.round(input.collateralUsd * Number(USDC)));
+  const size = BigInt(Math.round(resolvedSizeUsd * Number(USDC)));
+  const basePrice = BigInt(Math.round(oracle.price * Number(PRICE_SCALE)));
+  const conf = BigInt(Math.round(Math.max(oracle.conf, oracle.price * 0.0005) * Number(PRICE_SCALE)));
+  const netBefore = BigInt(market.longs.size.toString()) - BigInt(market.shorts.size.toString());
+  const netAfter = netBefore + (input.side === "long" ? size : -size);
+  const feedNetCap = (BigInt(vaultState.lpCapital.toString()) * BigInt(feed.feedNetCapBps.toString())) / 10_000n;
+  const tier: 1 | 2 | 3 = "one" in (feed.tier as Record<string, unknown>) || "tier1" in (feed.tier as Record<string, unknown>)
+    ? 1
+    : "two" in (feed.tier as Record<string, unknown>) || "tier2" in (feed.tier as Record<string, unknown>)
+      ? 2
+      : 3;
+  const skew = skewSpread(basePrice, TIERS[tier].maxSkewSpreadBps, netBefore, netAfter, feedNetCap > 0n ? feedNetCap : 100_000n * USDC);
+  const quotePrice = openPrice(input.side, basePrice, conf, skew);
+  const slippageBps = BigInt(Math.max(50, Math.min(500, Math.round(input.slippageBps ?? 200))));
+  const autoRenew = input.autoRenew ?? true;
+  const nonce = nextNonce();
+  const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 45);
+
+  const approval = authorizePerp(cfg.network as Network, signerKeypair, {
+    owner,
+    market: marketPubkey,
+    side: input.side,
+    size,
+    collateral,
+    price: quotePrice,
+    autoRenew,
+    nonce,
+    expiresAt,
+  });
+
+  const position = derivePda("cover", market.app.toBuffer(), owner.toBuffer(), u64Le(nonce));
+  const escrow = derivePda("escrow", position.toBuffer());
+  const fill = derivePda("fill", marketPubkey.toBuffer(), market.fills.toArrayLike(Buffer, "le", 8));
+  const ownerUsdc = getAssociatedTokenAddressSync(vaultState.usdcMint, owner);
+
+  const authIx = ed25519VerifyIx(signerKeypair.publicKey, approval.message, approval.signature);
+  const bindTx = await program.methods
+    .bindPosition(
+      {
+        side: input.side === "long" ? { long: {} } : { short: {} },
+        size: new BN(size.toString()),
+        collateral: new BN(collateral.toString()),
+        price: new BN(quotePrice.toString()),
+        slippageBps: new BN(slippageBps.toString()),
+        autoRenew,
+        nonce: new BN(nonce.toString()),
+      },
+      { autoRenew, expiresAt: new BN(expiresAt.toString()) },
+    )
+    .accountsStrict({
+      owner,
+      appAddress: null,
+      protocol,
+      app: market.app,
+      backing: derivePda("backing", market.app.toBuffer()),
+      market: marketPubkey,
+      feed: market.feed,
+      vault,
+      sharedReserve,
+      usdcMint: vaultState.usdcMint,
+      position,
+      escrow,
+      fill,
+      ownerUsdc,
+      vaultTokens: vaultState.tokens,
+      priceUpdate: pythRes.account,
+      instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+      tokenProgram: TOKEN_PROGRAM_ID,
+      systemProgram: SystemProgram.programId,
+    })
+    .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 450_000 }), authIx])
+    .transaction();
+
+  return finalizePreparedOrDemo({
+    tx: bindTx,
+    owner,
+    executeDemo: input.executeDemo,
+    summary: {
+      action: `Open ${input.side.toUpperCase()} SOL-PERP`,
+      sizeUsd: resolvedSizeUsd,
+      collateralUsd: input.collateralUsd,
+      quotePrice: Number(quotePrice) / Number(PRICE_SCALE),
+      pythAccount: pythRes.account.toBase58(),
+    },
+    targetAddress: position.toBase58(),
+    nonce: nonce.toString(),
+    pythPublished: pythRes.signatures.length > 0,
+    pythSignatures: pythRes.signatures,
+  });
+}
+
+export async function prepareClosePerpTx(input: {
+  ownerStr: string;
+  positionStr: string;
+  executeDemo: boolean;
+}): Promise<PrepareTxResponse> {
+  const owner = new PublicKey(input.ownerStr);
+  const positionPubkey = new PublicKey(input.positionStr);
+  const program = await getCalderProgram();
+
+  const position = await program.account.position.fetch(positionPubkey);
+  if (!position.owner.equals(owner)) {
+    throw new Error("Connected wallet does not own this position");
+  }
+
+  const vault = derivePda("vault");
+  const sharedReserve = derivePda("shared-reserve");
+  const [market, feed, vaultState] = await Promise.all([
+    program.account.perpMarket.fetch(position.market),
+    program.account.feed.fetch(position.feed),
+    program.account.vault.fetch(vault),
+  ]);
+
+  const pythRes = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: feed.exponent });
+  const ownerUsdc = getAssociatedTokenAddressSync(vaultState.usdcMint, owner);
+
+  const closeTx = await program.methods
+    .closePosition(null, null, null)
+    .accountsStrict({
+      closer: owner,
+      payer: owner,
+      position: positionPubkey,
+      app: position.app,
+      backing: derivePda("backing", position.app.toBuffer()),
+      market: position.market,
+      feed: position.feed,
+      vault,
+      sharedReserve,
+      escrow: derivePda("escrow", positionPubkey.toBuffer()),
+      owner: position.owner,
+      ownerUsdc,
+      vaultTokens: vaultState.tokens,
+      fill: derivePda("fill", position.market.toBuffer(), market.fills.toArrayLike(Buffer, "le", 8)),
+      priceUpdate: pythRes.account,
+      instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+      tokenProgram: TOKEN_PROGRAM_ID,
+      systemProgram: SystemProgram.programId,
+    })
+    .preInstructions([
+      ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
+      createAssociatedTokenAccountIdempotentInstruction(owner, ownerUsdc, owner, vaultState.usdcMint),
+    ])
+    .transaction();
+
+  return finalizePreparedOrDemo({
+    tx: closeTx,
+    owner,
+    executeDemo: input.executeDemo,
+    summary: {
+      action: "Close SOL-PERP Position",
+      position: positionPubkey.toBase58(),
+      sizeUsd: Number(position.size.toString()) / Number(USDC),
+    },
+    targetAddress: positionPubkey.toBase58(),
+    pythPublished: pythRes.signatures.length > 0,
+    pythSignatures: pythRes.signatures,
+  });
+}
+
+export async function prepareBindEventClaimTx(input: {
+  ownerStr: string;
+  marketStr: string;
+  outcome: "yes" | "no";
+  sharesUsd: number;
+  slippageBps?: number;
+  executeDemo: boolean;
+}): Promise<PrepareTxResponse> {
+  const cfg = getServerConfig();
+  const owner = new PublicKey(input.ownerStr);
+  const marketPubkey = new PublicKey(input.marketStr);
+  const program = await getCalderProgram();
+
+  const protocol = derivePda("protocol");
+  const vault = derivePda("vault");
+  const sharedReserve = derivePda("shared-reserve");
+
+  const market = await program.account.eventMarket.fetch(marketPubkey);
+  const [app, vaultState, polySnap] = await Promise.all([
+    program.account.app.fetch(market.app),
+    program.account.vault.fetch(vault),
+    fetchPolymarketSnapshot(market.venueMarket),
+  ]);
+
+  const appSignerKey = app.authorization && "signer" in app.authorization && app.authorization.signer?.[0];
+  const appSigner = getPredictionAppSignerKeypair();
+  if (!appSigner || !appSignerKey || !appSignerKey.equals(appSigner.publicKey)) {
+    throw new Error("Server is missing the authorized signer key for this Prediction app");
+  }
+
+  const venueUpdate = await signVenueUpdate(polySnap);
+  const shares = BigInt(Math.round(input.sharesUsd * Number(USDC)));
+  const appBacking = BigInt(app.ledger.backing.toString());
+  const capLimit =
+    appBacking > 0n
+      ? (appBacking * 3n * EVENT_LIMITS.perMarketCapBps) / 20_000n
+      : 2_000n * USDC;
+  const quoted = eventClaimPrice({
+    trade: "buy",
+    outcome: input.outcome,
+    bid: polySnap.bidUnits,
+    ask: polySnap.askUnits,
+    exposure: BigInt(market.capacity.capacityUsed.toString()),
+    exposureCap: capLimit > 0n ? capLimit : 2_000n * USDC,
+  });
+
+  const baseCost = claimCost(shares, quoted.price);
+  const calderFee = tradingFee(baseCost, calderFeeBps("event", null));
+  const appFee = tradingFee(baseCost, BigInt(app.feeBps.toString()));
+  const totalBaseCost = baseCost + calderFee + appFee;
+  const slippageBps = BigInt(Math.max(100, Math.min(800, Math.round(input.slippageBps ?? 350))));
+  const maxCost = totalBaseCost + (totalBaseCost * slippageBps) / 10_000n;
+  const boundedMaxCost = maxCost >= shares ? shares : maxCost;
+  const nonce = nextNonce();
+  const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 45);
+
+  const approval = authorizeClaim(cfg.network as Network, appSigner, {
+    owner,
+    market: marketPubkey,
+    outcome: input.outcome,
+    shares,
+    maxCost: boundedMaxCost,
+    nonce,
+    expiresAt,
+  });
+
+  const claimPubkey = derivePda("cover", market.app.toBuffer(), owner.toBuffer(), u64Le(nonce));
+  const fill = derivePda("fill", marketPubkey.toBuffer(), market.fills.toArrayLike(Buffer, "le", 8));
+  const groups = await resolveRiskGroups(program, [
+    market.group,
+    ...market.tags.map((tag) => ({ tag: [tag] } as IdlTypes<Calder>["groupKey"])),
+  ]);
+
+  const appIx = ed25519VerifyIx(appSigner.publicKey, approval.message, approval.signature);
+  const relayKey = new PublicKey(venueUpdate.signer);
+  const relayIx = ed25519VerifyIx(relayKey, venueUpdate.message, venueUpdate.signature);
+
+  const bindTx = await program.methods
+    .bindEventClaim(
+      {
+        outcome: input.outcome === "yes" ? { yes: {} } : { no: {} },
+        shares: new BN(shares.toString()),
+        maxCost: new BN(boundedMaxCost.toString()),
+        nonce: new BN(nonce.toString()),
+      },
+      {
+        venue: venueUpdate.update.venue,
+        venueMarket: venueUpdate.update.venueMarket,
+        bid: new BN(venueUpdate.update.bid),
+        ask: new BN(venueUpdate.update.ask),
+        bidDepth: new BN(venueUpdate.update.bidDepth),
+        askDepth: new BN(venueUpdate.update.askDepth),
+        readAt: new BN(venueUpdate.update.readAt),
+      },
+      { expiresAt: new BN(expiresAt.toString()) },
+    )
+    .accountsStrict({
+      owner,
+      appAddress: null,
+      protocol,
+      app: market.app,
+      backing: derivePda("backing", market.app.toBuffer()),
+      market: marketPubkey,
+      relayer: derivePda("relayer", relayKey.toBuffer()),
+      vault,
+      sharedReserve,
+      claim: claimPubkey,
+      fill,
+      ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, owner),
+      vaultTokens: vaultState.tokens,
+      instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+      tokenProgram: TOKEN_PROGRAM_ID,
+      systemProgram: SystemProgram.programId,
+    })
+    .remainingAccounts(groups)
+    .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 450_000 }), appIx, relayIx])
+    .transaction();
+
+  return finalizePreparedOrDemo({
+    tx: bindTx,
+    owner,
+    executeDemo: input.executeDemo,
+    summary: {
+      action: `Buy ${input.outcome.toUpperCase()} Claim`,
+      sharesUsd: input.sharesUsd,
+      quotePrice: Number(quoted.price) / Number(PRICE_SCALE),
+      maxCostUsd: Number(boundedMaxCost) / Number(USDC),
+    },
+    targetAddress: claimPubkey.toBase58(),
+    nonce: nonce.toString(),
+  });
+}
+
+export async function prepareRedeemClaimTx(input: {
+  ownerStr: string;
+  claimStr: string;
+  executeDemo: boolean;
+}): Promise<PrepareTxResponse> {
+  const owner = new PublicKey(input.ownerStr);
+  const claimPubkey = new PublicKey(input.claimStr);
+  const program = await getCalderProgram();
+  const vault = derivePda("vault");
+
+  const [claim, vaultState] = await Promise.all([
+    program.account.claim.fetch(claimPubkey),
+    program.account.vault.fetch(vault),
+  ]);
+  if (!claim.owner.equals(owner)) {
+    throw new Error("Connected wallet does not own this claim");
+  }
+
+  const ownerUsdc = getAssociatedTokenAddressSync(vaultState.usdcMint, owner);
+  const tx = await program.methods
+    .redeemClaim()
+    .accountsStrict({
+      owner,
+      claim: claimPubkey,
+      market: claim.market,
+      vault,
+      ownerUsdc,
+      vaultTokens: vaultState.tokens,
+      tokenProgram: TOKEN_PROGRAM_ID,
+    })
+    .preInstructions([createAssociatedTokenAccountIdempotentInstruction(owner, ownerUsdc, owner, vaultState.usdcMint)])
+    .transaction();
+
+  return finalizePreparedOrDemo({
+    tx,
+    owner,
+    executeDemo: input.executeDemo,
+    summary: {
+      action: "Redeem Prediction Claim",
+      claim: claimPubkey.toBase58(),
+    },
+    targetAddress: claimPubkey.toBase58(),
+  });
+}
+
+export async function prepareVaultActionTx(input: {
+  action: "deposit_lp" | "request_lp_withdraw" | "cancel_lp_withdraw" | "deposit_backing" | "request_backing_withdraw" | "cancel_backing_withdraw";
+  ownerStr: string;
+  amountUsd?: number;
+  shares?: number;
+  minAmountUsd?: number | null;
+  appAddressStr?: string;
+  requestAddressStr?: string;
+  executeDemo: boolean;
+}): Promise<PrepareTxResponse> {
+  const owner = new PublicKey(input.ownerStr);
+  const program = await getCalderProgram();
+  const vault = derivePda("vault");
+  const sharedReserve = derivePda("shared-reserve");
+  const vaultState = await program.account.vault.fetch(vault);
+  const ownerUsdc = getAssociatedTokenAddressSync(vaultState.usdcMint, owner);
+  const ownerShares = getAssociatedTokenAddressSync(vaultState.shareMint, owner);
+
+  if (input.action === "deposit_lp") {
+    const units = BigInt(Math.round((input.amountUsd ?? 0) * Number(USDC)));
+    if (units <= 0n) throw new Error("Deposit amount must be positive");
+    const tx = await program.methods
+      .deposit(new BN(units.toString()))
+      .accountsStrict({
+        owner,
+        vault,
+        sharedReserve,
+        vaultTokens: vaultState.tokens,
+        shareMint: vaultState.shareMint,
+        ownerUsdc,
+        ownerShares,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .preInstructions([createAssociatedTokenAccountIdempotentInstruction(owner, ownerShares, owner, vaultState.shareMint)])
+      .transaction();
+
+    return finalizePreparedOrDemo({
+      tx,
+      owner,
+      executeDemo: input.executeDemo,
+      summary: { action: "Deposit USDC to Shared Vault", amountUsd: input.amountUsd ?? 0 },
+    });
+  }
+
+  if (input.action === "request_lp_withdraw") {
+    const rawShares = BigInt(Math.round((input.shares ?? 0) * 1_000_000));
+    if (rawShares <= 0n) throw new Error("Withdrawal shares must be positive");
+    const minOut = input.minAmountUsd && input.minAmountUsd > 0 ? new BN(Math.round(input.minAmountUsd * Number(USDC))) : null;
+    const requestPda = derivePda("withdrawal", vault.toBuffer(), vaultState.queue.nextId.toArrayLike(Buffer, "le", 8));
+    const tx = await program.methods
+      .requestWithdrawal(new BN(rawShares.toString()), minOut)
+      .accountsStrict({
+        owner,
+        vault,
+        ownerShares,
+        lockedShares: vaultState.lockedShares,
+        request: requestPda,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .transaction();
+
+    return finalizePreparedOrDemo({
+      tx,
+      owner,
+      executeDemo: input.executeDemo,
+      summary: { action: "Queue Vault Share Withdrawal", shares: input.shares ?? 0 },
+      targetAddress: requestPda.toBase58(),
+    });
+  }
+
+  if (input.action === "cancel_lp_withdraw") {
+    if (!input.requestAddressStr) throw new Error("Missing withdrawal request address");
+    const requestPubkey = new PublicKey(input.requestAddressStr);
+    const tx = await program.methods
+      .cancelWithdrawal()
+      .accountsStrict({
+        owner,
+        vault,
+        request: requestPubkey,
+        lockedShares: vaultState.lockedShares,
+        ownerShares,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .transaction();
+
+    return finalizePreparedOrDemo({
+      tx,
+      owner,
+      executeDemo: input.executeDemo,
+      summary: { action: "Cancel Vault Withdrawal", request: requestPubkey.toBase58() },
+      targetAddress: requestPubkey.toBase58(),
+    });
+  }
+
+  if (!input.appAddressStr) throw new Error("Missing app address for backing action");
+  const appPubkey = new PublicKey(input.appAddressStr);
+  const backingPubkey = derivePda("backing", appPubkey.toBuffer());
+  const backingState = await program.account.backing.fetch(backingPubkey);
+  const ownerBackingTokens = getAssociatedTokenAddressSync(backingState.mint, owner);
+
+  if (input.action === "deposit_backing") {
+    const units = BigInt(Math.round((input.amountUsd ?? 0) * Number(USDC)));
+    if (units <= 0n) throw new Error("Backing amount must be positive");
+    const tx = await program.methods
+      .depositBacking(new BN(units.toString()))
+      .accountsStrict({
+        owner,
+        app: appPubkey,
+        backing: backingPubkey,
+        backingMint: backingState.mint,
+        vault,
+        sharedReserve,
+        vaultTokens: vaultState.tokens,
+        ownerUsdc,
+        ownerTokens: ownerBackingTokens,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .preInstructions([createAssociatedTokenAccountIdempotentInstruction(owner, ownerBackingTokens, owner, backingState.mint)])
+      .transaction();
+
+    return finalizePreparedOrDemo({
+      tx,
+      owner,
+      executeDemo: input.executeDemo,
+      summary: { action: "Deposit App First-Loss Backing", amountUsd: input.amountUsd ?? 0, app: appPubkey.toBase58() },
+    });
+  }
+
+  if (input.action === "request_backing_withdraw") {
+    const rawTokens = BigInt(Math.round((input.shares ?? 0) * 1_000_000));
+    if (rawTokens <= 0n) throw new Error("Withdrawal amount must be positive");
+    const minOut = input.minAmountUsd && input.minAmountUsd > 0 ? new BN(Math.round(input.minAmountUsd * Number(USDC))) : null;
+    const requestPda = derivePda("withdrawal", backingPubkey.toBuffer(), backingState.queue.nextId.toArrayLike(Buffer, "le", 8));
+    const tx = await program.methods
+      .requestBackingWithdrawal(new BN(rawTokens.toString()), minOut)
+      .accountsStrict({
+        owner,
+        backing: backingPubkey,
+        ownerTokens: ownerBackingTokens,
+        lockedBacking: backingState.lockedTokens,
+        request: requestPda,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .transaction();
+
+    return finalizePreparedOrDemo({
+      tx,
+      owner,
+      executeDemo: input.executeDemo,
+      summary: { action: "Queue App Backing Withdrawal", shares: input.shares ?? 0 },
+      targetAddress: requestPda.toBase58(),
+    });
+  }
+
+  if (!input.requestAddressStr) throw new Error("Missing backing withdrawal request address");
+  const requestPubkey = new PublicKey(input.requestAddressStr);
+  const tx = await program.methods
+    .cancelBackingWithdrawal()
+    .accountsStrict({
+      owner,
+      backing: backingPubkey,
+      request: requestPubkey,
+      lockedBacking: backingState.lockedTokens,
+      ownerTokens: ownerBackingTokens,
+      tokenProgram: TOKEN_PROGRAM_ID,
+    })
+    .transaction();
+
+  return finalizePreparedOrDemo({
+    tx,
+    owner,
+    executeDemo: input.executeDemo,
+    summary: { action: "Cancel Backing Withdrawal", request: requestPubkey.toBase58() },
+    targetAddress: requestPubkey.toBase58(),
+  });
+}
+
+export async function broadcastSignedClientTx(signedTransactionBase64: string): Promise<{
+  signature: string;
+  pythRefreshed: boolean;
+}> {
+  const raw = Buffer.from(signedTransactionBase64, "base64");
+  const tx = Transaction.from(raw);
+  const sigBytes = tx.signature;
+  if (!sigBytes || sigBytes.every((b) => b === 0)) {
+    throw new Error("Signed transaction does not contain a valid signature");
+  }
+  const pythAccount = getPythPriceAccount();
+  const usesPythAccount = tx.compileMessage().staticAccountKeys.some((key) => key.equals(pythAccount));
+  let pythRefreshed = false;
+  if (usesPythAccount) {
+    const res = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: -8 });
+    pythRefreshed = res.signatures.length > 0;
+  }
+
+  const program = await getCalderProgram();
+  const signature = utils.bytes.bs58.encode(sigBytes);
+  await submitSignedTransaction(program.provider.connection, raw, signature, "confirmed", {
+    preflightCommitment: "processed",
+  });
+  invalidateReadCaches();
+  return { signature, pythRefreshed };
+}
