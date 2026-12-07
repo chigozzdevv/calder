@@ -10,7 +10,7 @@ import { indexTransactions } from "./solana/transactions.ts";
 
 const config = indexerConfig();
 const idl = await loadCalderIdl();
-const rpc = new Connection(config.rpcUrl, "finalized");
+const rpc = new Connection(config.rpcUrl, { commitment: "finalized", wsEndpoint: config.rpcWsUrl });
 const programId = new PublicKey(idl.address);
 const decode = calderEvents(idl);
 const client = mongoClient(config.mongoUri);

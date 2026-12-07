@@ -25,7 +25,9 @@ class CalderProvider extends AnchorProvider {
 }
 
 export function calderProgram(wallet?: Keypair) {
-  const connection = new Connection(requireEnv("CALDER_RPC_URL"), "confirmed");
+  const connection = new Connection(requireEnv("CALDER_RPC_URL"), {
+    commitment: "confirmed", wsEndpoint: process.env.CALDER_RPC_WS_URL || undefined,
+  });
   const provider = wallet ? new CalderProvider(connection, new Wallet(wallet), {
     commitment: "confirmed", preflightCommitment: "confirmed",
   }) : { connection };

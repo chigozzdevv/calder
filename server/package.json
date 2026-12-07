@@ -3,19 +3,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start:listing": "node src/listing/index.ts",
-    "start:relayer": "node src/relayer/index.ts",
-    "start:resolver": "node src/relayer/resolve.ts",
-    "start:keeper": "node src/keeper/index.ts",
-    "inspect:polymarket": "node src/relayer/venues/inspect.ts",
+    "start:listing": "node --env-file-if-exists=../.env src/listing/index.ts",
+    "start:relayer": "node --env-file-if-exists=../.env src/relayer/index.ts",
+    "start:resolver": "node --env-file-if-exists=../.env src/relayer/resolve.ts",
+    "start:keeper": "node --env-file-if-exists=../.env src/keeper/index.ts",
+    "inspect:polymarket": "node --env-file-if-exists=../.env src/relayer/venues/inspect.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "start:demo-authorization": "node src/demo/authorize.ts"
+    "start:demo-authorization": "node --env-file-if-exists=../.env src/demo/authorize.ts",
+    "start:pyth-publisher": "node --env-file-if-exists=../.env src/oracle/pyth.ts"
   },
   "dependencies": {
     "@calder/bindings": "workspace:*",
+    "@calder/sdk": "workspace:*",
     "@coral-xyz/anchor": "0.31.1",
-    "@solana/web3.js": "1.98.4",
-    "@calder/sdk": "workspace:*"
+    "@pythnetwork/pyth-solana-receiver": "0.17.0",
+    "@solana/web3.js": "1.98.4"
   }
 }

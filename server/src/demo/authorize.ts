@@ -11,7 +11,8 @@ const signer = await loadKeypair("CALDER_DEMO_SIGNER_KEYPAIR");
 const appAddress = new PublicKey(requireEnv("CALDER_DEMO_APP"));
 const reviews = await reviewedMarkets();
 const venue = new Polymarket();
-const calder = await createCalder({ network: network(), wallet: new Wallet(signer), rpcUrl: requireEnv("CALDER_RPC_URL") });
+const calder = await createCalder({ network: network(), wallet: new Wallet(signer),
+  rpcUrl: requireEnv("CALDER_RPC_URL"), rpcWsUrl: process.env.CALDER_RPC_WS_URL || undefined });
 const app = await calder.apps.get(appAddress);
 
 function integer(value: unknown): bigint {

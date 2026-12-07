@@ -57,6 +57,8 @@ node --test packages/core/test/*.test.ts
 
 `packages/core/test/vectors.test.ts` checks every case in `vectors/*.json`, including that each exact value rounds to the figure the specification quotes for it.
 
+Copy `.env.example` to `.env` for local services. The server and indexer start commands read the root `.env` and honor environment variables already set by the shell or deployment. Keep RPC URLs, API keys, database URIs, service settings and signer file paths in the environment. Store Solana keypair JSON files separately in `.keys/` and use their absolute paths in the environment. Both the local `.env` and `.keys/` are gitignored. Keep credential-bearing RPC URLs and the Pyth API key on the server when building a browser app.
+
 ## Live venue and trade history
 
 Run `anchor build` from `contracts/` to generate the IDL and TypeScript bindings used by both services. Set `CALDER_RPC_URL` to the Solana RPC for the deployment. `CALDER_IDL_PATH` can override the default `contracts/target/idl/calder.json`.

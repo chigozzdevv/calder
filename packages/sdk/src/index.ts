@@ -12,7 +12,7 @@ export { TransactionUnconfirmedError } from "./transaction.ts";
 export { pythPriceSource } from "./pyth.ts";
 
 export type Network = "mainnet" | "devnet" | "testnet";
-export type CalderOptions = { network: Network; wallet: Wallet; rpcUrl?: string; commitment?: Commitment };
+export type CalderOptions = { network: Network; wallet: Wallet; rpcUrl?: string; rpcWsUrl?: string; commitment?: Commitment };
 
 export type ClaimAuthorization = {
   owner: PublicKey;
@@ -108,9 +108,9 @@ export function authorizePerp(network: Network, signer: Keypair, order: PerpAuth
   return signApproval(signer, signedMessage(network, "perp", perpFields(order)), order.expiresAt);
 }
 
-export async function createCalder({ network, wallet, rpcUrl, commitment = "confirmed" }: CalderOptions) {
+export async function createCalder({ network, wallet, rpcUrl, rpcWsUrl, commitment = "confirmed" }: CalderOptions) {
   const url = rpcUrl ?? clusterApiUrl(network === "mainnet" ? "mainnet-beta" : network);
-  const connection = new Connection(url, commitment);
+  const connection = new Connection(url, { commitment, wsEndpoint: rpcWsUrl });
   const provider = new CalderProvider(connection, wallet, { commitment, preflightCommitment: commitment });
   const program = await loadCalderProgram(provider);
   const pda = (seed: string, ...parts: Uint8Array[]) => PublicKey.findProgramAddressSync([Buffer.from(seed), ...parts], program.programId)[0];

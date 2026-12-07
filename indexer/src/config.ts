@@ -8,5 +8,5 @@ export function indexerConfig(env = process.env) {
     throw new Error("Set CALDER_START_SLOT to the first slot to index");
   }
   if (!Number.isSafeInteger(pollMs) || pollMs <= 0) throw new Error("Invalid CALDER_POLL_MS");
-  return { rpcUrl, mongoUri, startSlot, pollMs, database: env.CALDER_MONGODB_DB || "calder" };
+  return { rpcUrl, rpcWsUrl: env.CALDER_RPC_WS_URL || undefined, mongoUri, startSlot, pollMs, database: env.CALDER_MONGODB_DB || "calder" };
 }
