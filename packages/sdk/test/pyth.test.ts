@@ -18,15 +18,16 @@ function update(publish: bigint, full = true) {
   data.writeBigInt64LE(publish, 93);
   return { owner: receiver, data };
 }
-function connection(prices: ReturnType<typeof update>[]) {
+function connection(prices: ReturnType<typeof update>[], slots = prices.map(() => 6)) {
   const clock = Buffer.alloc(40);
   clock.writeBigInt64LE(1000n, 32);
   let index = 0;
   return {
     async getLatestBlockhashAndContext() { return { context: { slot: 5 }, value: { blockhash: "blockhash", lastValidBlockHeight: 90 } }; },
-    async getMultipleAccountsInfoAndContext(_keys: unknown, options: { minContextSlot: number }) {
-      assert.equal(options.minContextSlot, 5);
-      return { context: { slot: 6 }, value: [{ data: clock }, prices[index++]] };
+    async getMultipleAccountsInfoAndContext(_keys: unknown, options: { minContextSlot?: number }) {
+      assert.ok(options.minContextSlot === undefined || options.minContextSlot === 5);
+      const slot = slots[index] ?? 6;
+      return { context: { slot }, value: [{ data: clock }, prices[index++]] };
     },
   } as unknown as Connection;
 }
@@ -52,7 +53,7 @@ test("rejects old, future, and partially verified prices", async () => {
 });
 
 test("recovers from a transient RPC failure", async () => {
-  const live = connection([update(999n)]);
+  const live = connection([update(999n), update(999n)]);
   const load = live.getLatestBlockhashAndContext.bind(live);
   let calls = 0;
   live.getLatestBlockhashAndContext = async (...args) => {
@@ -62,4 +63,18 @@ test("recovers from a transient RPC failure", async () => {
   const source = pythPriceSource(live, { feedId, exponent: -8, accounts: [address], attempts: 2 });
   assert.ok((await source()).address.equals(address));
   assert.equal(calls, 2);
+});
+
+test("refreshes a snapshot behind the blockhash slot and reuses the blockhash", async ({ mock }) => {
+  const live = connection([update(998n), update(999n), update(1000n)], [4, 6, 7]);
+  const hash = mock.method(live, "getLatestBlockhashAndContext");
+  const snapshot = mock.method(live, "getMultipleAccountsInfoAndContext");
+  const source = pythPriceSource(live, { feedId, exponent: -8, accounts: [address], attempts: 1 });
+  assert.equal((await source()).publishTime, 999n);
+  assert.equal((await source()).publishTime, 1000n);
+  assert.equal(hash.mock.callCount(), 1);
+  const slotLimits = snapshot.mock.calls.map(({ arguments: [, options] }) =>
+    typeof options === "object" ? options.minContextSlot : undefined,
+  );
+  assert.deepEqual(slotLimits, [undefined, 5, 5]);
 });

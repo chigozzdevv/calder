@@ -17,20 +17,27 @@ export function pythPriceSource(connection: Connection, options: {
       !Number.isInteger(maxAgeSeconds) || maxAgeSeconds < 0 || maxAgeSeconds > 5 ||
       !Number.isInteger(attempts) || attempts < 1 || attempts > 100) throw new Error("Invalid Pyth source configuration");
   const expectedFeed = Buffer.from(feedId);
+  let blockhash: Awaited<ReturnType<Connection["getLatestBlockhashAndContext"]>> | undefined;
+  let blockhashReadAt = 0;
+  const readSnapshot = (minContextSlot?: number) => connection.getMultipleAccountsInfoAndContext(
+    [SYSVAR_CLOCK_PUBKEY, ...accounts], { commitment: "processed", minContextSlot },
+  );
   return async () => {
     let lastError: unknown;
-    let blockhash: Awaited<ReturnType<Connection["getLatestBlockhashAndContext"]>> | undefined;
-    let blockhashReadAt = 0;
     for (let attempt = 0; attempt < attempts; attempt++) {
       let snapshot: Awaited<ReturnType<Connection["getMultipleAccountsInfoAndContext"]>>;
+      let recent = blockhash;
       try {
-        if (!blockhash || Date.now() - blockhashReadAt >= 15_000) {
-          blockhash = await connection.getLatestBlockhashAndContext("confirmed");
+        if (!recent || Date.now() - blockhashReadAt >= 15_000) {
+          [recent, snapshot] = await Promise.all([
+            connection.getLatestBlockhashAndContext("confirmed"), readSnapshot(),
+          ]);
+          blockhash = recent;
           blockhashReadAt = Date.now();
+          if (snapshot.context.slot < recent.context.slot) snapshot = await readSnapshot(recent.context.slot);
+        } else {
+          snapshot = await readSnapshot(recent.context.slot);
         }
-        snapshot = await connection.getMultipleAccountsInfoAndContext([SYSVAR_CLOCK_PUBKEY, ...accounts], {
-          commitment: "processed", minContextSlot: blockhash.context.slot,
-        });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (!/429|502|503|504|ECONNRESET|ETIMEDOUT|fetch failed|timed out/i.test(message)) throw error;
@@ -53,7 +60,7 @@ export function pythPriceSource(connection: Connection, options: {
         if (age < 0n || age > BigInt(maxAgeSeconds) || (best && best.publishTime >= publishTime)) continue;
         best = { address: accounts[index]!, publishTime, price: data.readBigInt64LE(73), confidence: data.readBigUInt64LE(81) };
       }
-      if (best) return { ...best, exponent, blockhash: blockhash.value.blockhash, minContextSlot: snapshot.context.slot };
+      if (best) return { ...best, exponent, blockhash: recent.value.blockhash, minContextSlot: snapshot.context.slot };
       if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 500));
     }
     throw new Error("No fully verified fresh Pyth update is available for this feed", { cause: lastError });

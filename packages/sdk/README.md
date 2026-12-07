@@ -72,7 +72,7 @@ const { address, signature } = await quote.bind({
 
 Both `quote` methods currently prepare the supplied order. The caller obtains the Pyth update and price or the signed venue update. The program verifies the update and calculates the execution price.
 
-`pythPriceSource` reads candidate Pyth receiver accounts alongside the Solana Clock, checks the receiver, feed ID, exponent, full verification and freshness, and selects the newest usable update. It gets a recent blockhash before reading the price and passes the observed RPC slot with the transaction. The default two-second age margin leaves time for transaction submission within Calder's five-second on-chain limit.
+`pythPriceSource` reads candidate Pyth receiver accounts alongside the Solana Clock, checks the receiver, feed ID, exponent, full verification and freshness, and selects the newest usable update. It reuses a recent blockhash across reads and requires a price snapshot from at least the blockhash's slot. The default two-second age margin leaves time for transaction submission within Calder's five-second on-chain limit.
 
 ```ts
 import { pythPriceSource } from "@calder/sdk";
