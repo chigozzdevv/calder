@@ -89,3 +89,19 @@ pnpm --filter @calder/indexer start --once
 ```
 
 Omit `--once` to keep indexing. To run the MongoDB integration test, set `CALDER_TEST_MONGODB_URI` to a local test replica set.
+
+## Publishing perp prices
+
+Set `PYTH_API_KEY`, `CALDER_PYTH_FEED_ID`, `CALDER_PYTH_SHARD`, and `CALDER_PYTH_PAYER_KEYPAIR` in the root `.env`. Choose a nonzero shard for the approved feed and point the payer setting to a funded Solana keypair file. The server sends the API key to [Pyth's Hermes endpoint](https://docs.pyth.network/api-reference/hermes/latest-price-updates) and posts the signed price using the Pyth receiver.
+
+```sh
+pnpm --filter @calder/server start:pyth-publisher
+```
+
+Pass the published account address to the SDK's `pythPriceSource` for perp trades. Add `--watch` to keep publishing while testing. Publishing pays Solana transaction fees. The publisher reports when a posted update is already too old for SDK use, and Calder checks freshness again when it executes the trade.
+
+To exercise a full SDK trade on Devnet, set `CALDER_DEVNET_PERP_TEST_WALLET` to a funded test wallet that is also the app's authorized signer. Set `CALDER_DEVNET_PERP_TEST_MARKET` to the market address, `CALDER_DEVNET_PERP_TEST_PRICE_ACCOUNT` to the publisher output address and `CALDER_DEVNET_PERP_TEST_NONCE` to a fresh integer. The test opens a position with 1 test USDC in collateral, closes it, and checks that the position and escrow accounts are gone. If the test is interrupted, rerun with the same nonce so it can close the existing test position.
+
+```sh
+node --env-file=.env --test packages/sdk/test/devnet-perp.test.ts
+```

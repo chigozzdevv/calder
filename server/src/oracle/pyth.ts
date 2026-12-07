@@ -41,11 +41,30 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => 
 const watch = process.argv.includes("--watch");
 let lastPublished = 0;
 
+async function fetchHermes(): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(8_000)]),
+        redirect: "error",
+      });
+      if (response.ok) return response;
+      if (attempt === 2 || (response.status !== 429 && response.status < 500)) {
+        throw new Error(`Pyth Hermes returned HTTP ${response.status}`);
+      }
+      await response.body?.cancel();
+    } catch (error) {
+      if (stop.signal.aborted) throw error;
+      if (!(error instanceof TypeError) && !(error instanceof Error && error.name === "TimeoutError")) throw error;
+      if (attempt === 2) throw new Error("Pyth Hermes is unreachable after three attempts", { cause: error });
+    }
+    await delay(500 * (attempt + 1));
+  }
+}
+
 async function publish() {
-  const response = await fetch(url, {
-    headers: { authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(8_000), redirect: "error",
-  });
-  if (!response.ok) throw new Error(`Pyth Hermes returned HTTP ${response.status}`);
+  const response = await fetchHermes();
   const { binary, parsed } = await response.json() as {
     binary?: { encoding?: unknown; data?: unknown };
     parsed?: { id?: unknown; price?: { publish_time?: unknown } }[];
@@ -89,7 +108,12 @@ async function publish() {
 }
 
 do {
-  await publish();
+  try {
+    await publish();
+  } catch (error) {
+    if (stop.signal.aborted && error === stop.signal.reason) break;
+    throw error;
+  }
   if (!watch || stop.signal.aborted) break;
   await delay(1_000, undefined, { signal: stop.signal }).catch((error: unknown) => {
     if (!stop.signal.aborted) throw error;
