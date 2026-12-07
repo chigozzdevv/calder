@@ -82,3 +82,14 @@ await position.close({ priceUpdate: source });
 ```
 
 A price can still expire before the transaction lands, and a price can fail the program's confidence or monotonicity checks. The caller can retry a confirmed stale-price failure with a new update. If a transaction's outcome is unknown, `TransactionUnconfirmedError` exposes its original signature. Check its on-chain status before creating another transaction.
+
+To minimize the time between authorization, the signed venue update, and transaction submission, pass functions for `approval` and `venueUpdate`. The SDK resolves these after preparing the market and risk accounts.
+
+```ts
+await quote.bind({
+  approval: () => requestApproval(order),
+  venueUpdate: () => fetchVenueUpdate(marketId),
+});
+```
+
+The demo service sets its short authorization expiry after its on-chain checks complete. A retry after a confirmed expiry must request a fresh authorization and venue update. Transaction status can be ambiguous after an RPC failure, so an unconfirmed signature must be checked before preparing a new transaction.
