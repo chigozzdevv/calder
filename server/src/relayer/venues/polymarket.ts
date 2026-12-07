@@ -96,13 +96,14 @@ export class Polymarket {
     this.fetch = fetcher;
   }
 
-  private async read(url: URL): Promise<Record<string, unknown>> {
+  private async readResponse(url: URL): Promise<{ data: Record<string, unknown>; headers: Headers; receivedAt: number }> {
     let lastError: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const response = await this.fetch(url, { signal: AbortSignal.timeout(5_000), redirect: "error", cache: "no-store" });
+        const receivedAt = Math.floor(Date.now() / 1_000);
         if (response.status === 404) throw new MarketUnavailable("Polymarket market or order book was not found");
-        if (response.ok) return object(await response.json());
+        if (response.ok) return { data: object(await response.json()), headers: response.headers, receivedAt };
         const error = new Error(`Polymarket ${url.hostname} returned HTTP ${response.status}`);
         if (response.status !== 429 && response.status < 500) throw error;
         lastError = error;
@@ -113,6 +114,10 @@ export class Polymarket {
       if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250));
     }
     throw new Error(`Polymarket ${url.hostname} is unavailable`, { cause: lastError });
+  }
+
+  private async read(url: URL): Promise<Record<string, unknown>> {
+    return (await this.readResponse(url)).data;
   }
 
   async market(id: string): Promise<Market> {
@@ -141,8 +146,15 @@ export class Polymarket {
   async orderBook(market: Market) {
     const url = new URL("https://clob.polymarket.com/book");
     url.searchParams.set("token_id", market.tokenId);
-    const book = await this.read(url);
+    const { data: book, headers, receivedAt } = await this.readResponse(url);
     if (book.market !== market.conditionId || book.asset_id !== market.tokenId) throw new Error("Polymarket returned a different order book");
+    if (headers.get("cf-cache-status")?.toUpperCase() === "HIT") {
+      throw new MarketUnavailable("Polymarket order book response was served from cache");
+    }
+    const cacheAge = headers.get("age");
+    if (cacheAge !== null && (!/^\d+$/.test(cacheAge) || Number(cacheAge) > 4)) {
+      throw new MarketUnavailable("Polymarket order book response exceeded cache age limit");
+    }
     const bids = side(book.bids, true);
     const asks = side(book.asks, false);
     if (bids[0] && asks[0] && bids[0].price > asks[0].price) throw new Error("Crossed Polymarket order book");
@@ -150,7 +162,15 @@ export class Polymarket {
     const ask = depthAverage(asks, false);
     const timestamp = string(book.timestamp);
     if (!/^\d{10}(?:\d{3})?$/.test(timestamp)) throw new Error("Invalid Polymarket order book timestamp");
-    const readAt = Math.floor(Number(timestamp) / (timestamp.length === 13 ? 1_000 : 1));
+    const bookTimestamp = Math.floor(Number(timestamp) / (timestamp.length === 13 ? 1_000 : 1));
+    if (bookTimestamp > receivedAt + 5) throw new Error("Polymarket order book timestamp is in the future");
+    const dateHeader = headers.get("date");
+    let readAt = receivedAt;
+    if (dateHeader) {
+      const parsedDate = Math.floor(Date.parse(dateHeader) / 1_000);
+      if (!Number.isSafeInteger(parsedDate) || parsedDate <= 0) throw new Error("Invalid Polymarket response Date header");
+      readAt = Math.min(receivedAt, parsedDate);
+    }
     return { bid: bid.price, ask: ask.price, bidDepth: bid.depth, askDepth: ask.depth, readAt };
   }
 

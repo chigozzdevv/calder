@@ -72,13 +72,21 @@ test("retries transient venue failures without signing stale prices", async () =
   assert.equal(calls, 3);
 });
 
-test("refuses an old order book after a successful response", async () => {
+test("refuses an old or cached order book response and accepts unchanged live books", async () => {
+  let mode: "stale-date" | "cache-hit" | "quiet-live" = "stale-date";
   const venue = new Polymarket(async (input) => {
     if (new URL(input.toString()).hostname === "gamma-api.polymarket.com") return Response.json(gamma);
-    return Response.json({
+    const body = {
       market: conditionId, asset_id: "2", timestamp: (Date.now() - 30_000).toString(),
       bids: [{ price: "0.40", size: "1000" }], asks: [{ price: "0.50", size: "1000" }],
-    });
+    };
+    if (mode === "stale-date") {
+      return Response.json(body, { headers: { date: new Date(Date.now() - 30_000).toUTCString() } });
+    }
+    if (mode === "cache-hit") {
+      return Response.json(body, { headers: { "cf-cache-status": "HIT" } });
+    }
+    return Response.json(body, { headers: { "cf-cache-status": "DYNAMIC", date: new Date().toUTCString() } });
   });
   process.env.CALDER_RPC_URL ??= "http://127.0.0.1:8899";
   const program = await calderProgram();
@@ -87,5 +95,11 @@ test("refuses an old order book after a successful response", async () => {
   const reviews = new Map([[market.id, {
     id: market.id, category: "sports", fingerprint: fingerprint(market), closesAt: market.endTime, tags: [],
   }]]);
-  await assert.rejects(signedQuote("123", venue, reviews, calderSigner(program, "mainnet", key)), /freshness window/);
+  const sign = calderSigner(program, "mainnet", key);
+  await assert.rejects(signedQuote("123", venue, reviews, sign), /freshness window/);
+  mode = "cache-hit";
+  await assert.rejects(signedQuote("123", venue, reviews, sign), /served from cache/);
+  mode = "quiet-live";
+  const quote = await signedQuote("123", venue, reviews, sign);
+  assert.ok(Math.abs(quote.update.readAt - Math.floor(Date.now() / 1_000)) <= 2);
 });
