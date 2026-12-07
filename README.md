@@ -102,7 +102,7 @@ Pass the published account address to the SDK's `pythPriceSource` for perp trade
 
 Set `CALDER_PYTH_LOOKUP_TABLE` to an active Solana address lookup table containing the Pyth receiver and feed accounts to help the full verification instructions fit in a single transaction. The builder splits larger updates into multiple transactions when needed.
 
-To exercise a full SDK trade on Devnet, set `CALDER_DEVNET_PERP_TEST_WALLET` to a funded test wallet that is also the app's authorized signer. Set `CALDER_DEVNET_PERP_TEST_MARKET` to the market address, `CALDER_DEVNET_PERP_TEST_PRICE_ACCOUNT` to the publisher output address and `CALDER_DEVNET_PERP_TEST_NONCE` to a fresh integer. The test opens a position with 1 test USDC in collateral, closes it, and checks that the position and escrow accounts are gone. If the test is interrupted, rerun with the same nonce so it can close the existing test position.
+To exercise a full SDK trade on Devnet, set `CALDER_DEVNET_PERP_TEST_WALLET` to a funded test wallet that is also the app's authorized signer. Set `CALDER_DEVNET_PERP_TEST_MARKET` to the market address, `CALDER_DEVNET_PERP_TEST_PRICE_ACCOUNT` to the publisher output address and `CALDER_DEVNET_PERP_TEST_NONCE` to a fresh integer. The test opens a position with 10 test USDC in collateral (the on-chain minimum), closes it, and checks that the position and escrow accounts are gone. If the test is interrupted, rerun with the same nonce so it can close the existing test position.
 
 ```sh
 node --env-file=.env --test packages/sdk/test/devnet-perp.test.ts

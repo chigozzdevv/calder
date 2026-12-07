@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Keypair, PublicKey, SendTransactionError } from "@solana/web3.js";
 import type { Connection } from "@solana/web3.js";
-import { pythPriceSource } from "../src/pyth.ts";
+import { PythPriceUnavailableError, pythPriceSource, withFreshOracleRetry } from "../src/pyth.ts";
+import { TransactionUnconfirmedError } from "../src/transaction.ts";
 
 const receiver = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
 const feedId = Buffer.alloc(32, 3);
@@ -77,4 +78,32 @@ test("refreshes a snapshot behind the blockhash slot and reuses the blockhash", 
     typeof options === "object" ? options.minContextSlot : undefined,
   );
   assert.deepEqual(slotLimits, [undefined, 5, 5]);
+});
+
+test("retries stale-oracle errors only for dynamic price sources and never on unconfirmed txs", async () => {
+  let dynamicAttempts = 0;
+  const recovered = await withFreshOracleRetry(true, async () => {
+    dynamicAttempts++;
+    if (dynamicAttempts === 1) throw new PythPriceUnavailableError(3n);
+    if (dynamicAttempts === 2) {
+      throw new SendTransactionError({ action: "send", signature: "sig", transactionMessage: "Transaction failed: {\"InstructionError\":[1,{\"Custom\":6005}]}" });
+    }
+    return "ok";
+  });
+  assert.equal(recovered, "ok");
+  assert.equal(dynamicAttempts, 3);
+
+  let unconfirmedAttempts = 0;
+  await assert.rejects(withFreshOracleRetry(true, async () => {
+    unconfirmedAttempts++;
+    throw new TransactionUnconfirmedError("ambiguous-sig");
+  }), TransactionUnconfirmedError);
+  assert.equal(unconfirmedAttempts, 1);
+
+  let staticAttempts = 0;
+  await assert.rejects(withFreshOracleRetry(false, async () => {
+    staticAttempts++;
+    throw new SendTransactionError({ action: "simulate", signature: "", transactionMessage: "StaleOracle", logs: ["Error Code: StaleOracle."] });
+  }), SendTransactionError);
+  assert.equal(staticAttempts, 1);
 });

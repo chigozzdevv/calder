@@ -7,9 +7,9 @@ import { loadCalderProgram } from "@calder/bindings";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Connection, Ed25519Program, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, clusterApiUrl } from "@solana/web3.js";
 import type { Commitment, Keypair } from "@solana/web3.js";
-import { submitSignedTransaction } from "./transaction.ts";
-export { TransactionUnconfirmedError } from "./transaction.ts";
-export { pythPriceSource } from "./pyth.ts";
+import { PythPriceUnavailableError, pythPriceSource, withFreshOracleRetry } from "./pyth.ts";
+import { submitSignedTransaction, TransactionUnconfirmedError } from "./transaction.ts";
+export { TransactionUnconfirmedError, pythPriceSource, PythPriceUnavailableError };
 
 export type Network = "mainnet" | "devnet" | "testnet";
 export type CalderOptions = { network: Network; wallet: Wallet; rpcUrl?: string; rpcWsUrl?: string; commitment?: Commitment };
@@ -222,49 +222,53 @@ export async function createCalder({ network, wallet, rpcUrl, rpcWsUrl, commitme
             approval: SignedApproval | (() => Promise<SignedApproval>);
             venueUpdate: VenueUpdate | (() => Promise<VenueUpdate>);
           }) {
-            const current = await program.account.eventMarket.fetch(marketAddress);
-            const app = await program.account.app.fetch(current.app);
-            const appKey = app.authorization.signer?.[0];
-            const [vaultState, groups] = await Promise.all([
-              program.account.vault.fetch(vault),
-              riskGroups([current.group, ...current.tags.map((tag) => ({ tag: [tag] } as IdlTypes<Calder>["groupKey"]))]),
-            ]);
-            const freshApproval = typeof approval === "function" ? await approval() : approval;
-            if (!appKey || appKey.toBase58() !== freshApproval.publicKey) throw new Error("Invalid app signer");
-            const expiresAt = BigInt(freshApproval.expiresAt);
-            const fields = Buffer.concat([
-              wallet.publicKey.toBuffer(), marketAddress.toBuffer(), Buffer.from([order.outcome === "yes" ? 0 : 1]),
-              u64(order.shares), u64(order.maxCost), u64(order.nonce), u64(expiresAt),
-            ]);
-            const appInstruction = instruction(appKey, signedMessage(network, "claim", fields), freshApproval.message, freshApproval.signature);
-            const latestBlockhash = await connection.getLatestBlockhash(commitment);
-            const freshUpdate = typeof venueUpdate === "function" ? await venueUpdate() : venueUpdate;
-            const source = freshUpdate.update;
-            if (source.venueMarket !== current.venueMarket) throw new Error("Venue update is for a different market");
-            for (const value of [source.bid, source.ask, source.bidDepth, source.askDepth, source.readAt]) {
-              if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid venue update");
-            }
-            const update = { ...source, bid: new BN(source.bid), ask: new BN(source.ask),
-              bidDepth: new BN(source.bidDepth), askDepth: new BN(source.askDepth), readAt: new BN(source.readAt) };
-            const relayKey = new PublicKey(freshUpdate.signer);
-            const relayInstruction = instruction(relayKey,
-              signedMessage(network, "update", program.coder.types.encode("signedUpdate", update)),
-              freshUpdate.message, freshUpdate.signature);
-            const transaction = await program.methods.bindEventClaim({
-              outcome: order.outcome === "yes" ? { yes: {} } : { no: {} }, shares: new BN(order.shares.toString()),
-              maxCost: new BN(order.maxCost.toString()), nonce: new BN(order.nonce.toString()),
-            }, update, { expiresAt: new BN(expiresAt.toString()) }).accountsStrict({
-              owner: wallet.publicKey, appAddress: null, protocol, app: current.app,
-              backing: pda("backing", current.app.toBuffer()), market: marketAddress,
-              relayer: pda("relayer", relayKey.toBuffer()), vault, sharedReserve: pda("shared-reserve"),
-              claim: claimAddress, fill: pda("fill", marketAddress.toBuffer(), current.fills.toArrayLike(Buffer, "le", 8)),
-              ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, wallet.publicKey),
-              vaultTokens: vaultState.tokens, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
-              tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-            }).remainingAccounts(groups).preInstructions([appInstruction, relayInstruction]).transaction();
-            transaction.recentBlockhash = latestBlockhash.blockhash;
-            const signature = await provider.sendAndConfirm(transaction);
-            return { address: claimAddress, signature };
+            return withFreshOracleRetry(typeof venueUpdate === "function", async () => {
+              const current = await program.account.eventMarket.fetch(marketAddress);
+              const app = await program.account.app.fetch(current.app);
+              const appKey = app.authorization.signer?.[0];
+              const [vaultState, groups] = await Promise.all([
+                program.account.vault.fetch(vault),
+                riskGroups([current.group, ...current.tags.map((tag) => ({ tag: [tag] } as IdlTypes<Calder>["groupKey"]))]),
+              ]);
+              const freshApproval = typeof approval === "function" ? await approval() : approval;
+              if (!appKey || appKey.toBase58() !== freshApproval.publicKey) throw new Error("Invalid app signer");
+              const expiresAt = BigInt(freshApproval.expiresAt);
+              const fields = Buffer.concat([
+                wallet.publicKey.toBuffer(), marketAddress.toBuffer(), Buffer.from([order.outcome === "yes" ? 0 : 1]),
+                u64(order.shares), u64(order.maxCost), u64(order.nonce), u64(expiresAt),
+              ]);
+              const appInstruction = instruction(appKey, signedMessage(network, "claim", fields), freshApproval.message, freshApproval.signature);
+              const latestBlockhash = await connection.getLatestBlockhash(commitment);
+              const freshUpdate = typeof venueUpdate === "function" ? await venueUpdate() : venueUpdate;
+              const source = freshUpdate.update;
+              if (source.venueMarket !== current.venueMarket) throw new Error("Venue update is for a different market");
+              for (const value of [source.bid, source.ask, source.bidDepth, source.askDepth, source.readAt]) {
+                if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid venue update");
+              }
+              const update = { ...source, bid: new BN(source.bid), ask: new BN(source.ask),
+                bidDepth: new BN(source.bidDepth), askDepth: new BN(source.askDepth), readAt: new BN(source.readAt) };
+              const relayKey = new PublicKey(freshUpdate.signer);
+              const relayInstruction = instruction(relayKey,
+                signedMessage(network, "update", program.coder.types.encode("signedUpdate", update)),
+                freshUpdate.message, freshUpdate.signature);
+              const transaction = await program.methods.bindEventClaim({
+                outcome: order.outcome === "yes" ? { yes: {} } : { no: {} }, shares: new BN(order.shares.toString()),
+                maxCost: new BN(order.maxCost.toString()), nonce: new BN(order.nonce.toString()),
+              }, update, { expiresAt: new BN(expiresAt.toString()) }).accountsStrict({
+                owner: wallet.publicKey, appAddress: null, protocol, app: current.app,
+                backing: pda("backing", current.app.toBuffer()), market: marketAddress,
+                relayer: pda("relayer", relayKey.toBuffer()), vault, sharedReserve: pda("shared-reserve"),
+                claim: claimAddress, fill: pda("fill", marketAddress.toBuffer(), current.fills.toArrayLike(Buffer, "le", 8)),
+                ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, wallet.publicKey),
+                vaultTokens: vaultState.tokens, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+                tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+              }).remainingAccounts(groups).preInstructions([appInstruction, relayInstruction]).transaction();
+              transaction.recentBlockhash = latestBlockhash.blockhash;
+              const signature = await provider.sendAndConfirm(transaction, [], {
+                commitment, preflightCommitment: "processed",
+              });
+              return { address: claimAddress, signature };
+            });
           },
         };
       },
@@ -278,39 +282,41 @@ export async function createCalder({ network, wallet, rpcUrl, rpcWsUrl, commitme
         return {
           market: marketAddress, position, order,
           async bind({ approval, priceUpdate }: { approval: SignedApproval | (() => Promise<SignedApproval>); priceUpdate: PriceUpdateSource }) {
-            const current = await program.account.perpMarket.fetch(marketAddress);
-            const [app, vaultState] = await Promise.all([
-              program.account.app.fetch(current.app), program.account.vault.fetch(vault),
-            ]);
-            const key = app.authorization.signer?.[0];
-            const freshApproval = typeof approval === "function" ? await approval() : approval;
-            if (!key || key.toBase58() !== freshApproval.publicKey) throw new Error("Invalid app signer");
-            const expiresAt = BigInt(freshApproval.expiresAt);
-            const fields = perpFields({ ...order, owner: wallet.publicKey, market: marketAddress, expiresAt });
-            const signed = instruction(key, signedMessage(network, "perp", fields), freshApproval.message, freshApproval.signature);
-            const prepared = typeof priceUpdate === "function" ? await priceUpdate() : priceUpdate;
-            const update = "blockhash" in prepared ? prepared.address : prepared;
-            const transaction = await program.methods.bindPosition({
-              side: order.side === "long" ? { long: {} } : { short: {} },
-              size: new BN(order.size.toString()), collateral: new BN(order.collateral.toString()),
-              price: new BN(order.price.toString()), slippageBps: new BN(order.slippageBps.toString()),
-              autoRenew: order.autoRenew, nonce: new BN(order.nonce.toString()),
-            }, { autoRenew: order.autoRenew, expiresAt: new BN(expiresAt.toString()) }).accountsStrict({
-              owner: wallet.publicKey, appAddress: null, protocol, app: current.app,
-              backing: pda("backing", current.app.toBuffer()), market: marketAddress, feed: current.feed,
-              vault, sharedReserve: pda("shared-reserve"), usdcMint: vaultState.usdcMint,
-              position, escrow: pda("escrow", position.toBuffer()),
-              fill: pda("fill", marketAddress.toBuffer(), current.fills.toArrayLike(Buffer, "le", 8)),
-              ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, wallet.publicKey),
-              vaultTokens: vaultState.tokens, priceUpdate: update, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
-              tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-            }).preInstructions([signed]).transaction();
-            if ("blockhash" in prepared) transaction.recentBlockhash = prepared.blockhash;
-            const signature = await provider.sendAndConfirm(transaction, [], {
-              commitment, preflightCommitment: "processed",
-              minContextSlot: "blockhash" in prepared ? prepared.minContextSlot : undefined,
+            return withFreshOracleRetry(typeof priceUpdate === "function", async () => {
+              const current = await program.account.perpMarket.fetch(marketAddress);
+              const [app, vaultState] = await Promise.all([
+                program.account.app.fetch(current.app), program.account.vault.fetch(vault),
+              ]);
+              const key = app.authorization.signer?.[0];
+              const freshApproval = typeof approval === "function" ? await approval() : approval;
+              if (!key || key.toBase58() !== freshApproval.publicKey) throw new Error("Invalid app signer");
+              const expiresAt = BigInt(freshApproval.expiresAt);
+              const fields = perpFields({ ...order, owner: wallet.publicKey, market: marketAddress, expiresAt });
+              const signed = instruction(key, signedMessage(network, "perp", fields), freshApproval.message, freshApproval.signature);
+              const prepared = typeof priceUpdate === "function" ? await priceUpdate() : priceUpdate;
+              const update = "blockhash" in prepared ? prepared.address : prepared;
+              const transaction = await program.methods.bindPosition({
+                side: order.side === "long" ? { long: {} } : { short: {} },
+                size: new BN(order.size.toString()), collateral: new BN(order.collateral.toString()),
+                price: new BN(order.price.toString()), slippageBps: new BN(order.slippageBps.toString()),
+                autoRenew: order.autoRenew, nonce: new BN(order.nonce.toString()),
+              }, { autoRenew: order.autoRenew, expiresAt: new BN(expiresAt.toString()) }).accountsStrict({
+                owner: wallet.publicKey, appAddress: null, protocol, app: current.app,
+                backing: pda("backing", current.app.toBuffer()), market: marketAddress, feed: current.feed,
+                vault, sharedReserve: pda("shared-reserve"), usdcMint: vaultState.usdcMint,
+                position, escrow: pda("escrow", position.toBuffer()),
+                fill: pda("fill", marketAddress.toBuffer(), current.fills.toArrayLike(Buffer, "le", 8)),
+                ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, wallet.publicKey),
+                vaultTokens: vaultState.tokens, priceUpdate: update, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+                tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+              }).preInstructions([signed]).transaction();
+              if ("blockhash" in prepared) transaction.recentBlockhash = prepared.blockhash;
+              const signature = await provider.sendAndConfirm(transaction, [], {
+                commitment, preflightCommitment: "processed",
+                minContextSlot: "blockhash" in prepared ? prepared.minContextSlot : undefined,
+              });
+              return { address: position, signature };
             });
-            return { address: position, signature };
           },
         };
       },
@@ -327,32 +333,34 @@ export async function createCalder({ network, wallet, rpcUrl, rpcWsUrl, commitme
             size?: bigint;
             skipPreflight?: boolean;
           }) {
-            const current = await program.account.position.fetch(address);
-            if (!current.owner.equals(wallet.publicKey)) throw new Error("The wallet does not own this position");
-            const [market, vaultState] = await Promise.all([
-              program.account.perpMarket.fetch(current.market), program.account.vault.fetch(vault),
-            ]);
-            const prepared = typeof priceUpdate === "function" ? await priceUpdate() : priceUpdate;
-            const update = "blockhash" in prepared ? prepared.address : prepared;
-            const transaction = await program.methods.closePosition(
-              size === undefined ? null : new BN(size.toString()),
-              limitPrice === undefined ? null : new BN(limitPrice.toString()),
-              null,
-            ).accountsStrict({
-              closer: wallet.publicKey, payer: wallet.publicKey, position: address, app: current.app,
-              backing: pda("backing", current.app.toBuffer()), market: current.market, feed: current.feed,
-              vault, sharedReserve: pda("shared-reserve"), escrow: pda("escrow", address.toBuffer()),
-              owner: current.owner, ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, current.owner),
-              vaultTokens: vaultState.tokens, fill: pda("fill", current.market.toBuffer(), market.fills.toArrayLike(Buffer, "le", 8)),
-              priceUpdate: update, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, tokenProgram: TOKEN_PROGRAM_ID,
-              systemProgram: SystemProgram.programId,
-            }).transaction();
-            if ("blockhash" in prepared) transaction.recentBlockhash = prepared.blockhash;
-            const signature = await provider.sendAndConfirm(transaction, [], {
-              commitment, preflightCommitment: "processed", skipPreflight,
-              minContextSlot: "blockhash" in prepared ? prepared.minContextSlot : undefined,
+            return withFreshOracleRetry(typeof priceUpdate === "function", async () => {
+              const current = await program.account.position.fetch(address);
+              if (!current.owner.equals(wallet.publicKey)) throw new Error("The wallet does not own this position");
+              const [market, vaultState] = await Promise.all([
+                program.account.perpMarket.fetch(current.market), program.account.vault.fetch(vault),
+              ]);
+              const prepared = typeof priceUpdate === "function" ? await priceUpdate() : priceUpdate;
+              const update = "blockhash" in prepared ? prepared.address : prepared;
+              const transaction = await program.methods.closePosition(
+                size === undefined ? null : new BN(size.toString()),
+                limitPrice === undefined ? null : new BN(limitPrice.toString()),
+                null,
+              ).accountsStrict({
+                closer: wallet.publicKey, payer: wallet.publicKey, position: address, app: current.app,
+                backing: pda("backing", current.app.toBuffer()), market: current.market, feed: current.feed,
+                vault, sharedReserve: pda("shared-reserve"), escrow: pda("escrow", address.toBuffer()),
+                owner: current.owner, ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, current.owner),
+                vaultTokens: vaultState.tokens, fill: pda("fill", current.market.toBuffer(), market.fills.toArrayLike(Buffer, "le", 8)),
+                priceUpdate: update, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, tokenProgram: TOKEN_PROGRAM_ID,
+                systemProgram: SystemProgram.programId,
+              }).transaction();
+              if ("blockhash" in prepared) transaction.recentBlockhash = prepared.blockhash;
+              const signature = await provider.sendAndConfirm(transaction, [], {
+                commitment, preflightCommitment: "processed", skipPreflight,
+                minContextSlot: "blockhash" in prepared ? prepared.minContextSlot : undefined,
+              });
+              return { signature };
             });
-            return { signature };
           },
         };
       },

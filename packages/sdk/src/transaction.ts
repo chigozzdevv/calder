@@ -48,7 +48,7 @@ export async function submitSignedTransaction(
       if (error instanceof SendTransactionError) throw error;
       lastError = error;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
   throw new TransactionUnconfirmedError(signature, lastError);
 }

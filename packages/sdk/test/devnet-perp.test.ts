@@ -27,35 +27,23 @@ test("opens and closes a perp through the SDK on Devnet", { skip: !keyPath, time
   nonceBytes.writeBigUInt64LE(nonce);
   const position = pda(Buffer.from("cover"), marketState.app.toBuffer(), trader.publicKey.toBuffer(), nonceBytes);
   const escrow = pda(Buffer.from("escrow"), position.toBuffer());
-  const collateral = 1_000_000n;
+  const collateral = 10_000_000n;
   const size = 500_000n;
   const source = pythPriceSource(connection, {
-    feedId: Uint8Array.from(feed.pythFeedId), exponent: feed.exponent, accounts: [new PublicKey(priceAccount)], attempts: 10,
+    feedId: Uint8Array.from(feed.pythFeedId), exponent: feed.exponent, accounts: [new PublicKey(priceAccount)],
   });
-  async function atFreshPrice<T>(run: () => Promise<T>): Promise<T> {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await run();
-      } catch (error) {
-        if (attempt === 3 || !(error instanceof Error) ||
-          !/No fully verified fresh Pyth update|\bStaleOracle\b|"Custom":6005/.test(error.message)) throw error;
-      }
-    }
-  }
 
   console.log(JSON.stringify({ position: position.toBase58(), escrow: escrow.toBase58() }));
   const existing = await program.account.position.fetchNullable(position);
   if (!existing) {
     const app = await program.account.app.fetch(marketState.app);
     assert.ok(app.authorization.signer?.[0].equals(trader.publicKey), "The test wallet must be the app's authorized signer");
-    const result = await atFreshPrice(async () => {
-      const { price } = await source();
-      const order = { side: "long" as const, size, collateral, price, slippageBps: 100n, autoRenew: false, nonce };
-      const quote = await calder.perps.quote(market, order);
-      return quote.bind({ priceUpdate: source, approval: async () => authorizePerp("devnet", trader, {
-        ...order, owner: trader.publicKey, market, expiresAt: BigInt(Math.floor(Date.now() / 1000) + 28),
-      }) });
-    });
+    const { price } = await source();
+    const order = { side: "long" as const, size, collateral, price, slippageBps: 100n, autoRenew: false, nonce };
+    const quote = await calder.perps.quote(market, order);
+    const result = await quote.bind({ priceUpdate: source, approval: async () => authorizePerp("devnet", trader, {
+      ...order, owner: trader.publicKey, market, expiresAt: BigInt(Math.floor(Date.now() / 1000) + 28),
+    }) });
     assert.ok(result.address.equals(position));
     console.log(JSON.stringify({ openSignature: result.signature }));
   }
@@ -65,7 +53,7 @@ test("opens and closes a perp through the SDK on Devnet", { skip: !keyPath, time
   assert.equal(BigInt(opened.account.collateral.toString()), collateral);
   assert.equal(BigInt(opened.account.size.toString()), size);
   assert.equal((await getAccount(connection, escrow, "confirmed")).amount, collateral);
-  const closed = await atFreshPrice(() => opened.close({ priceUpdate: source }));
+  const closed = await opened.close({ priceUpdate: source });
   const [positionAfter, escrowAfter] = await connection.getMultipleAccountsInfo([position, escrow], "confirmed");
   assert.equal(positionAfter, null);
   assert.equal(escrowAfter, null);
