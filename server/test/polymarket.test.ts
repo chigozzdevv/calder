@@ -59,3 +59,33 @@ test("requires a final resolution for the same condition and checks the YES frac
   row = { ...row, payouts: [750_000, 250_001] };
   await assert.rejects(venue.finalResult(market), /differs/);
 });
+
+test("retries transient venue failures without signing stale prices", async () => {
+  let calls = 0;
+  const venue = new Polymarket(async () => {
+    calls++;
+    if (calls === 1) throw new TypeError("fetch failed");
+    if (calls === 2) return new Response(null, { status: 503 });
+    return Response.json(gamma);
+  });
+  assert.equal((await venue.market("123")).id, "123");
+  assert.equal(calls, 3);
+});
+
+test("refuses an old order book after a successful response", async () => {
+  const venue = new Polymarket(async (input) => {
+    if (new URL(input.toString()).hostname === "gamma-api.polymarket.com") return Response.json(gamma);
+    return Response.json({
+      market: conditionId, asset_id: "2", timestamp: (Date.now() - 30_000).toString(),
+      bids: [{ price: "0.40", size: "1000" }], asks: [{ price: "0.50", size: "1000" }],
+    });
+  });
+  process.env.CALDER_RPC_URL ??= "http://127.0.0.1:8899";
+  const program = await calderProgram();
+  const key = Keypair.generate();
+  const market = await venue.market("123");
+  const reviews = new Map([[market.id, {
+    id: market.id, category: "sports", fingerprint: fingerprint(market), closesAt: market.endTime, tags: [],
+  }]]);
+  await assert.rejects(signedQuote("123", venue, reviews, calderSigner(program, "mainnet", key)), /freshness window/);
+});

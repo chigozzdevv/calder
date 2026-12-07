@@ -97,10 +97,22 @@ export class Polymarket {
   }
 
   private async read(url: URL): Promise<Record<string, unknown>> {
-    const response = await this.fetch(url, { signal: AbortSignal.timeout(15_000), redirect: "error", cache: "no-store" });
-    if (response.status === 404) throw new MarketUnavailable("Polymarket market or order book was not found");
-    if (!response.ok) throw new Error(`Polymarket ${url.hostname} returned HTTP ${response.status}`);
-    return object(await response.json());
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const response = await this.fetch(url, { signal: AbortSignal.timeout(5_000), redirect: "error", cache: "no-store" });
+        if (response.status === 404) throw new MarketUnavailable("Polymarket market or order book was not found");
+        if (response.ok) return object(await response.json());
+        const error = new Error(`Polymarket ${url.hostname} returned HTTP ${response.status}`);
+        if (response.status !== 429 && response.status < 500) throw error;
+        lastError = error;
+      } catch (error) {
+        if (!(error instanceof TypeError) && !(error instanceof DOMException && error.name === "TimeoutError")) throw error;
+        lastError = error;
+      }
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error(`Polymarket ${url.hostname} is unavailable`, { cause: lastError });
   }
 
   async market(id: string): Promise<Market> {

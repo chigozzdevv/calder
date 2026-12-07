@@ -69,3 +69,16 @@ const { address, signature } = await quote.bind({ approval, priceUpdate });
 ```
 
 Both `quote` methods currently prepare the supplied order. The caller obtains the Pyth update and price or the signed venue update. The program verifies the update and calculates the execution price.
+
+`pythPriceSource` reads candidate Pyth receiver accounts alongside the Solana Clock, checks the receiver, feed ID, exponent, full verification and freshness, and selects the newest usable update. It gets a recent blockhash before reading the price and passes the observed RPC slot with the transaction. The default two-second age margin leaves time for transaction submission within Calder's five-second on-chain limit.
+
+```ts
+import { pythPriceSource } from "@calder/sdk";
+
+const source = pythPriceSource(connection, {
+  feedId, exponent: -8, accounts: pythPriceAccounts,
+});
+await position.close({ priceUpdate: source });
+```
+
+A price can still expire before the transaction lands, and a price can fail the program's confidence or monotonicity checks. The caller can retry a confirmed stale-price failure with a new update. If a transaction's outcome is unknown, `TransactionUnconfirmedError` exposes its original signature. Check its on-chain status before creating another transaction.

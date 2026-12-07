@@ -11,7 +11,7 @@ import {
 } from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { pnl, reserveOf, tradingFee } from "../../packages/core/src/index.ts";
-import { createCalder } from "../../packages/sdk/src/index.ts";
+import { createCalder, pythPriceSource } from "../../packages/sdk/src/index.ts";
 import type { Calder } from "../target/types/calder.ts";
 import { amount, bn, hash, localCalder, readCalderIdl, readyChange, u64, UPGRADEABLE_LOADER, USDC, usdcAccount, USDC_MINT } from "./fixtures/calder.ts";
 import { validatorTime } from "./fixtures/localnet.ts";
@@ -166,7 +166,8 @@ test("opens and settles a profitable SOL/USD long on a local validator", { timeo
 
   const closeTime = await validatorTime(connection);
   const sdkPosition = await sdk.positions.get(position);
-  const { signature: closeTx } = await sdkPosition.close({ priceUpdate: priceAddress(CLOSE_PRICE, closeTime), limitPrice: CLOSE_PRICE });
+  const priceUpdate = pythPriceSource(connection, { feedId: SOL_USD_FEED, exponent: -8, accounts: [priceAddress(CLOSE_PRICE, closeTime)] });
+  const { signature: closeTx } = await sdkPosition.close({ priceUpdate, limitPrice: CLOSE_PRICE });
 
   const closed = await event("positionClosed", closeTx);
   const profit = pnl("long", amount(opened.quantity), amount(opened.entryPrice), CLOSE_PRICE, amount(opened.reserve));

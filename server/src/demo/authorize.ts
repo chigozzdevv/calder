@@ -5,7 +5,7 @@ import { PublicKey } from "@solana/web3.js";
 import { network, port, requireEnv, reviewedMarkets } from "../common/config.ts";
 import { loadKeypair } from "../common/signer.ts";
 import { requireOpen, requireReview } from "../listing/event-listing.ts";
-import { Polymarket } from "../relayer/venues/polymarket.ts";
+import { MarketUnavailable, Polymarket } from "../relayer/venues/polymarket.ts";
 
 const signer = await loadKeypair("CALDER_DEMO_SIGNER_KEYPAIR");
 const appAddress = new PublicKey(requireEnv("CALDER_DEMO_APP"));
@@ -51,11 +51,17 @@ createServer(async (request, response) => {
     requireOpen(source, approved, Math.floor(Date.now() / 1000));
     if (chainMarket.venueClosesAt.toString() !== String(source.endTime) ||
         chainMarket.closesAt.toString() !== String(approved.closesAt)) throw new Error("Market listing has changed");
-    const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 20);
-    const approval = await app.authorize({ owner, market, outcome: input.outcome, shares, maxCost, nonce, expiresAt }, signer);
+    const approval = await app.authorize({
+      owner, market, outcome: input.outcome, shares, maxCost, nonce,
+      expiresAt: () => BigInt(Math.floor(Date.now() / 1000) + 30),
+    }, signer);
     reply(200, approval);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
+    if (error instanceof MarketUnavailable) return reply(422, { error: error.message });
+    if (error instanceof Error && /unavailable|fetch failed|429|502|503|504|ECONNRESET|ETIMEDOUT/i.test(error.message)) {
+      return reply(503, { error: "Market data or RPC is temporarily unavailable" });
+    }
     reply(400, { error: "Unable to authorize claim" });
   }
 }).listen(port("CALDER_DEMO_PORT", 8790), "127.0.0.1", () => console.log("Demo authorization server listening on localhost"));

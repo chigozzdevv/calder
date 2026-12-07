@@ -185,7 +185,7 @@ for (const challenged of [false, true]) {
     const sdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: connection.rpcEndpoint });
     const quoteOrder = { outcome: "yes" as const, shares: SHARES, maxCost: MAX_COST, nonce };
     const sdkApp = await sdk.apps.get(app);
-    const approval = await sdkApp.authorize({ ...quoteOrder, owner: trader.publicKey, market, expiresAt: closesAt }, appSigner);
+    const approval = () => sdkApp.authorize({ ...quoteOrder, owner: trader.publicKey, market, expiresAt: () => closesAt }, appSigner);
     const sdkQuote = await sdk.events.quote(market, quoteOrder);
     const { signature: buy } = await sdkQuote.bind({ approval, venueUpdate: {
       update: { venue: VENUE, venueMarket: VENUE_MARKET, bid: 290_000, ask: 300_000,

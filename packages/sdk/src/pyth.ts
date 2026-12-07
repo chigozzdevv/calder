@@ -1,0 +1,61 @@
+import { createHash } from "node:crypto";
+import { PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
+import type { Connection } from "@solana/web3.js";
+
+const receiver = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+const discriminator = createHash("sha256").update("account:PriceUpdateV2").digest().subarray(0, 8);
+
+export function pythPriceSource(connection: Connection, options: {
+  feedId: Uint8Array;
+  exponent: number;
+  accounts: PublicKey[];
+  maxAgeSeconds?: number;
+  attempts?: number;
+}) {
+  const { feedId, exponent, accounts, maxAgeSeconds = 2, attempts = 10 } = options;
+  if (feedId.length !== 32 || !Number.isSafeInteger(exponent) || !accounts.length || accounts.length > 99 ||
+      !Number.isInteger(maxAgeSeconds) || maxAgeSeconds < 0 || maxAgeSeconds > 5 ||
+      !Number.isInteger(attempts) || attempts < 1 || attempts > 100) throw new Error("Invalid Pyth source configuration");
+  const expectedFeed = Buffer.from(feedId);
+  return async () => {
+    let lastError: unknown;
+    let blockhash: Awaited<ReturnType<Connection["getLatestBlockhashAndContext"]>> | undefined;
+    let blockhashReadAt = 0;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      let snapshot: Awaited<ReturnType<Connection["getMultipleAccountsInfoAndContext"]>>;
+      try {
+        if (!blockhash || Date.now() - blockhashReadAt >= 15_000) {
+          blockhash = await connection.getLatestBlockhashAndContext("confirmed");
+          blockhashReadAt = Date.now();
+        }
+        snapshot = await connection.getMultipleAccountsInfoAndContext([SYSVAR_CLOCK_PUBKEY, ...accounts], {
+          commitment: "processed", minContextSlot: blockhash.context.slot,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/429|502|503|504|ECONNRESET|ETIMEDOUT|fetch failed|timed out/i.test(message)) throw error;
+        lastError = error;
+        if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      const clock = snapshot.value[0];
+      if (!clock || clock.data.length < 40) throw new Error("Solana Clock account is unavailable");
+      const now = clock.data.readBigInt64LE(32);
+      let best: { address: PublicKey; publishTime: bigint; price: bigint; confidence: bigint } | undefined;
+      for (let index = 0; index < accounts.length; index++) {
+        const account = snapshot.value[index + 1];
+        if (!account || !account.owner.equals(receiver) || account.data.length < 101) continue;
+        const data = account.data;
+        if (!data.subarray(0, 8).equals(discriminator) || data[40] !== 1 ||
+            !data.subarray(41, 73).equals(expectedFeed) || data.readInt32LE(89) !== exponent || data.readBigInt64LE(73) <= 0n) continue;
+        const publishTime = data.readBigInt64LE(93);
+        const age = now - publishTime;
+        if (age < 0n || age > BigInt(maxAgeSeconds) || (best && best.publishTime >= publishTime)) continue;
+        best = { address: accounts[index]!, publishTime, price: data.readBigInt64LE(73), confidence: data.readBigUInt64LE(81) };
+      }
+      if (best) return { ...best, exponent, blockhash: blockhash.value.blockhash, minContextSlot: snapshot.context.slot };
+      if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    throw new Error("No fully verified fresh Pyth update is available for this feed", { cause: lastError });
+  };
+}

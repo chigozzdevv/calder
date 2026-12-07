@@ -1,12 +1,15 @@
-import { AnchorProvider, BN } from "@coral-xyz/anchor";
+import { AnchorProvider, BN, utils } from "@coral-xyz/anchor";
 import type { IdlTypes } from "@coral-xyz/anchor";
 import type { Calder } from "@calder/bindings";
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import type { Wallet } from "@coral-xyz/anchor";
 import { loadCalderProgram } from "@calder/bindings";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { Connection, Ed25519Program, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, Transaction, clusterApiUrl } from "@solana/web3.js";
+import { Connection, Ed25519Program, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, clusterApiUrl } from "@solana/web3.js";
 import type { Commitment, Keypair } from "@solana/web3.js";
+import { submitSignedTransaction } from "./transaction.ts";
+export { TransactionUnconfirmedError } from "./transaction.ts";
+export { pythPriceSource } from "./pyth.ts";
 
 export type Network = "mainnet" | "devnet" | "testnet";
 export type CalderOptions = { network: Network; wallet: Wallet; rpcUrl?: string; commitment?: Commitment };
@@ -32,12 +35,13 @@ export type VenueUpdate = {
   message: string;
   signature: string;
 };
+export type PriceUpdateSource = PublicKey | (() => Promise<PublicKey | { address: PublicKey; blockhash: string; minContextSlot?: number }>);
 
 class CalderProvider extends AnchorProvider {
   override async sendAndConfirm(tx: Parameters<AnchorProvider["sendAndConfirm"]>[0],
     signers?: Parameters<AnchorProvider["sendAndConfirm"]>[1],
     opts = this.opts): Promise<string> {
-    if (tx instanceof Transaction) {
+    if (!("version" in tx)) {
       tx.feePayer ??= this.wallet.publicKey;
       tx.recentBlockhash ??= (await this.connection.getLatestBlockhash(opts.preflightCommitment)).blockhash;
       for (const signer of signers ?? []) tx.partialSign(signer);
@@ -45,22 +49,11 @@ class CalderProvider extends AnchorProvider {
       tx.sign(signers);
     }
     const signed = await this.wallet.signTransaction(tx);
-    const signature = await this.connection.sendRawTransaction(signed.serialize(), opts);
-    const deadline = Date.now() + 90_000;
+    const signatureBytes = "version" in signed ? signed.signatures[0] : signed.signature;
+    if (!signatureBytes || signatureBytes.every((byte) => byte === 0)) throw new Error("Wallet did not sign the transaction");
+    const signature = utils.bytes.bs58.encode(signatureBytes);
     const commitment = opts.commitment ?? this.opts.commitment ?? "confirmed";
-    while (Date.now() < deadline) {
-      const { value: [status] } = await this.connection.getSignatureStatuses(
-        [signature], { searchTransactionHistory: true },
-      ).catch((error: unknown) => {
-        throw new Error(`Could not confirm transaction ${signature}. Check its status before retrying`, { cause: error });
-      });
-      if (status?.err) throw new Error(`Transaction ${signature} failed: ${JSON.stringify(status.err)}`);
-      if (status?.confirmationStatus === "finalized" ||
-          (commitment !== "finalized" && status?.confirmationStatus === "confirmed") ||
-          (commitment === "processed" && status?.confirmationStatus === "processed")) return signature;
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-    }
-    throw new Error(`Transaction confirmation timed out. Check signature ${signature} before retrying`);
+    return submitSignedTransaction(this.connection, Buffer.from(signed.serialize()), signature, commitment, opts);
   }
 }
 
@@ -154,15 +147,16 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
     return {
       address,
       account,
-      async authorize(order: ClaimAuthorization, signer: Keypair) {
+      async authorize(order: Omit<ClaimAuthorization, "expiresAt"> & { expiresAt: bigint | (() => bigint) }, signer: Keypair) {
         const current = await program.account.app.fetch(address);
         if (!current.authorization.signer?.[0].equals(signer.publicKey)) throw new Error("Signer is not authorized for this app");
         if (current.paused || current.reduceOnly) throw new Error("App is not accepting new trades");
         const market = await program.account.eventMarket.fetch(order.market);
         if (!market.app.equals(address)) throw new Error("Market does not belong to this app");
         const now = Math.floor(Date.now() / 1000);
-        if (order.expiresAt <= BigInt(now)) throw new Error("Authorization has expired");
-        return authorizeClaim(network, signer, order);
+        const expiresAt = typeof order.expiresAt === "function" ? order.expiresAt() : order.expiresAt;
+        if (expiresAt <= BigInt(now)) throw new Error("Authorization has expired");
+        return authorizeClaim(network, signer, { ...order, expiresAt });
       },
       async authorizePerp(order: PerpAuthorization, signer: Keypair) {
         const current = await program.account.app.fetch(address);
@@ -223,31 +217,39 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
           market: marketAddress,
           claim: claimAddress,
           order,
-          async bind({ approval, venueUpdate }: { approval: SignedApproval; venueUpdate: VenueUpdate }) {
+          async bind({ approval, venueUpdate }: {
+            approval: SignedApproval | (() => Promise<SignedApproval>);
+            venueUpdate: VenueUpdate | (() => Promise<VenueUpdate>);
+          }) {
             const current = await program.account.eventMarket.fetch(marketAddress);
             const app = await program.account.app.fetch(current.app);
             const appKey = app.authorization.signer?.[0];
-            if (!appKey || appKey.toBase58() !== approval.publicKey) throw new Error("Invalid app signer");
-            const expiresAt = BigInt(approval.expiresAt);
+            const [vaultState, groups] = await Promise.all([
+              program.account.vault.fetch(vault),
+              riskGroups([current.group, ...current.tags.map((tag) => ({ tag: [tag] } as IdlTypes<Calder>["groupKey"]))]),
+            ]);
+            const freshApproval = typeof approval === "function" ? await approval() : approval;
+            if (!appKey || appKey.toBase58() !== freshApproval.publicKey) throw new Error("Invalid app signer");
+            const expiresAt = BigInt(freshApproval.expiresAt);
             const fields = Buffer.concat([
               wallet.publicKey.toBuffer(), marketAddress.toBuffer(), Buffer.from([order.outcome === "yes" ? 0 : 1]),
               u64(order.shares), u64(order.maxCost), u64(order.nonce), u64(expiresAt),
             ]);
-            const appInstruction = instruction(appKey, signedMessage(network, "claim", fields), approval.message, approval.signature);
-            const source = venueUpdate.update;
+            const appInstruction = instruction(appKey, signedMessage(network, "claim", fields), freshApproval.message, freshApproval.signature);
+            const latestBlockhash = await connection.getLatestBlockhash(commitment);
+            const freshUpdate = typeof venueUpdate === "function" ? await venueUpdate() : venueUpdate;
+            const source = freshUpdate.update;
             if (source.venueMarket !== current.venueMarket) throw new Error("Venue update is for a different market");
             for (const value of [source.bid, source.ask, source.bidDepth, source.askDepth, source.readAt]) {
               if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid venue update");
             }
             const update = { ...source, bid: new BN(source.bid), ask: new BN(source.ask),
               bidDepth: new BN(source.bidDepth), askDepth: new BN(source.askDepth), readAt: new BN(source.readAt) };
-            const relayKey = new PublicKey(venueUpdate.signer);
+            const relayKey = new PublicKey(freshUpdate.signer);
             const relayInstruction = instruction(relayKey,
               signedMessage(network, "update", program.coder.types.encode("signedUpdate", update)),
-              venueUpdate.message, venueUpdate.signature);
-            const vaultState = await program.account.vault.fetch(vault);
-            const groups = await riskGroups([current.group, ...current.tags.map((tag) => ({ tag: [tag] } as IdlTypes<Calder>["groupKey"]))]);
-            const signature = await program.methods.bindEventClaim({
+              freshUpdate.message, freshUpdate.signature);
+            const transaction = await program.methods.bindEventClaim({
               outcome: order.outcome === "yes" ? { yes: {} } : { no: {} }, shares: new BN(order.shares.toString()),
               maxCost: new BN(order.maxCost.toString()), nonce: new BN(order.nonce.toString()),
             }, update, { expiresAt: new BN(expiresAt.toString()) }).accountsStrict({
@@ -258,7 +260,9 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
               ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, wallet.publicKey),
               vaultTokens: vaultState.tokens, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
               tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-            }).remainingAccounts(groups).preInstructions([appInstruction, relayInstruction]).rpc();
+            }).remainingAccounts(groups).preInstructions([appInstruction, relayInstruction]).transaction();
+            transaction.recentBlockhash = latestBlockhash.blockhash;
+            const signature = await provider.sendAndConfirm(transaction);
             return { address: claimAddress, signature };
           },
         };
@@ -272,7 +276,7 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
         const position = pda("cover", market.app.toBuffer(), wallet.publicKey.toBuffer(), u64(order.nonce));
         return {
           market: marketAddress, position, order,
-          async bind({ approval, priceUpdate }: { approval: SignedApproval; priceUpdate: PublicKey }) {
+          async bind({ approval, priceUpdate }: { approval: SignedApproval; priceUpdate: PriceUpdateSource }) {
             const current = await program.account.perpMarket.fetch(marketAddress);
             const [app, vaultState] = await Promise.all([
               program.account.app.fetch(current.app), program.account.vault.fetch(vault),
@@ -282,7 +286,9 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
             const expiresAt = BigInt(approval.expiresAt);
             const fields = perpFields({ ...order, owner: wallet.publicKey, market: marketAddress, expiresAt });
             const signed = instruction(key, signedMessage(network, "perp", fields), approval.message, approval.signature);
-            const signature = await program.methods.bindPosition({
+            const prepared = typeof priceUpdate === "function" ? await priceUpdate() : priceUpdate;
+            const update = "blockhash" in prepared ? prepared.address : prepared;
+            const transaction = await program.methods.bindPosition({
               side: order.side === "long" ? { long: {} } : { short: {} },
               size: new BN(order.size.toString()), collateral: new BN(order.collateral.toString()),
               price: new BN(order.price.toString()), slippageBps: new BN(order.slippageBps.toString()),
@@ -294,9 +300,14 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
               position, escrow: pda("escrow", position.toBuffer()),
               fill: pda("fill", marketAddress.toBuffer(), current.fills.toArrayLike(Buffer, "le", 8)),
               ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, wallet.publicKey),
-              vaultTokens: vaultState.tokens, priceUpdate, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+              vaultTokens: vaultState.tokens, priceUpdate: update, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
               tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-            }).preInstructions([signed]).rpc();
+            }).preInstructions([signed]).transaction();
+            if ("blockhash" in prepared) transaction.recentBlockhash = prepared.blockhash;
+            const signature = await provider.sendAndConfirm(transaction, [], {
+              commitment, preflightCommitment: "processed",
+              minContextSlot: "blockhash" in prepared ? prepared.minContextSlot : undefined,
+            });
             return { address: position, signature };
           },
         };
@@ -309,7 +320,7 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
           address,
           account: position,
           async close({ priceUpdate, limitPrice, size, skipPreflight = false }: {
-            priceUpdate: PublicKey | (() => Promise<PublicKey | { address: PublicKey; blockhash: string; minContextSlot?: number }>);
+            priceUpdate: PriceUpdateSource;
             limitPrice?: bigint;
             size?: bigint;
             skipPreflight?: boolean;
@@ -320,7 +331,7 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
               program.account.perpMarket.fetch(current.market), program.account.vault.fetch(vault),
             ]);
             const prepared = typeof priceUpdate === "function" ? await priceUpdate() : priceUpdate;
-            const update = prepared instanceof PublicKey ? prepared : prepared.address;
+            const update = "blockhash" in prepared ? prepared.address : prepared;
             const transaction = await program.methods.closePosition(
               size === undefined ? null : new BN(size.toString()),
               limitPrice === undefined ? null : new BN(limitPrice.toString()),
@@ -334,10 +345,10 @@ export async function createCalder({ network, wallet, rpcUrl, commitment = "conf
               priceUpdate: update, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, tokenProgram: TOKEN_PROGRAM_ID,
               systemProgram: SystemProgram.programId,
             }).transaction();
-            if (!(prepared instanceof PublicKey)) transaction.recentBlockhash = prepared.blockhash;
+            if ("blockhash" in prepared) transaction.recentBlockhash = prepared.blockhash;
             const signature = await provider.sendAndConfirm(transaction, [], {
               commitment, preflightCommitment: "processed", skipPreflight,
-              minContextSlot: prepared instanceof PublicKey ? undefined : prepared.minContextSlot,
+              minContextSlot: "blockhash" in prepared ? prepared.minContextSlot : undefined,
             });
             return { signature };
           },
