@@ -98,7 +98,9 @@ Set `PYTH_API_KEY`, `CALDER_PYTH_FEED_ID`, `CALDER_PYTH_SHARD`, and `CALDER_PYTH
 pnpm --filter @calder/server start:pyth-publisher
 ```
 
-Pass the published account address to the SDK's `pythPriceSource` for perp trades. Add `--watch` to keep publishing while testing. Publishing pays Solana transaction fees. The publisher reports when a posted update is already too old for SDK use, and Calder checks freshness again when it executes the trade.
+Pass the published account address to the SDK's `pythPriceSource` for perp trades. Add `--watch` to keep publishing while testing. Publishing pays Solana transaction fees. The one-shot command checks that the posted update is fresh enough for SDK use. Calder checks freshness again when it executes the trade.
+
+Set `CALDER_PYTH_LOOKUP_TABLE` to an active Solana address lookup table containing the Pyth receiver and feed accounts to help the full verification instructions fit in a single transaction. The builder splits larger updates into multiple transactions when needed.
 
 To exercise a full SDK trade on Devnet, set `CALDER_DEVNET_PERP_TEST_WALLET` to a funded test wallet that is also the app's authorized signer. Set `CALDER_DEVNET_PERP_TEST_MARKET` to the market address, `CALDER_DEVNET_PERP_TEST_PRICE_ACCOUNT` to the publisher output address and `CALDER_DEVNET_PERP_TEST_NONCE` to a fresh integer. The test opens a position with 1 test USDC in collateral, closes it, and checks that the position and escrow accounts are gone. If the test is interrupted, rerun with the same nonce so it can close the existing test position.
 

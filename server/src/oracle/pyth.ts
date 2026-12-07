@@ -2,10 +2,12 @@ import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { Wallet } from "@coral-xyz/anchor";
 import { createCalder, pythPriceSource } from "@calder/sdk";
+import { PublicKey } from "@solana/web3.js";
 import type { Signer, VersionedTransaction } from "@solana/web3.js";
 import { network, requireEnv } from "../common/config.ts";
 import { pda } from "../common/rpc.ts";
 import { loadKeypair } from "../common/signer.ts";
+import { PythBuildConnection } from "./build-connection.ts";
 
 // Use the CommonJS entry because the Pyth SDK's ESM dependency has an extensionless import.
 const { PythSolanaReceiver } = createRequire(import.meta.url)("@pythnetwork/pyth-solana-receiver") as typeof import("@pythnetwork/pyth-solana-receiver");
@@ -26,7 +28,11 @@ const { program } = await createCalder({ network: cluster, wallet,
 });
 const { connection } = program.provider;
 if (await connection.getGenesisHash() !== genesis[cluster]) throw new Error("RPC cluster does not match CALDER_NETWORK");
-const receiver = new PythSolanaReceiver({ connection, wallet });
+const lookupAddress = process.env.CALDER_PYTH_LOOKUP_TABLE;
+const lookupTable = lookupAddress ? (await connection.getAddressLookupTable(new PublicKey(lookupAddress))).value : undefined;
+if (lookupAddress && (!lookupTable || !lookupTable.isActive())) throw new Error("The Pyth lookup table is missing or inactive");
+const builderConnection = new PythBuildConnection(connection.rpcEndpoint, "confirmed");
+const receiver = new PythSolanaReceiver({ connection: builderConnection, wallet, treasuryId: 0 });
 const account = receiver.getPriceFeedAccountAddress(shard, feedId);
 const feed = await program.account.feed.fetch(pda(program.programId, "feed", Buffer.from(feedId, "hex")));
 if (!feed.approved) throw new Error("Calder has not approved this Pyth feed");
@@ -64,7 +70,7 @@ async function fetchHermes(): Promise<Response> {
 }
 
 async function publish() {
-  const response = await fetchHermes();
+  const [response] = await Promise.all([fetchHermes(), builderConnection.getLatestBlockhash("confirmed")]);
   const { binary, parsed } = await response.json() as {
     binary?: { encoding?: unknown; data?: unknown };
     parsed?: { id?: unknown; price?: { publish_time?: unknown } }[];
@@ -79,7 +85,7 @@ async function publish() {
   if (age < -1 || age > 5) throw new Error("Pyth Hermes returned an out-of-date price");
   if (publishTime <= lastPublished) return;
 
-  const builder = receiver.newTransactionBuilder({ closeUpdateAccounts: true });
+  const builder = receiver.newTransactionBuilder({ closeUpdateAccounts: true }, lookupTable ?? undefined);
   await builder.addUpdatePriceFeed(binary.data, shard);
   if (!builder.getPriceUpdateAccount(`0x${feedId}`).equals(account)) throw new Error("Unexpected Pyth price account");
   const transactions: { tx: VersionedTransaction; signers: Signer[] }[] =
@@ -98,12 +104,9 @@ async function publish() {
   }
   lastPublished = publishTime;
   console.log(JSON.stringify({ account: account.toBase58(), publishTime, signatures }));
-  try {
+  if (!watch) {
     const price = await verifyPrice();
     console.log(JSON.stringify({ price: price.price.toString(), publishTime: price.publishTime.toString(), slot: price.minContextSlot }));
-  } catch (error) {
-    if (!watch) throw error;
-    console.error("Pyth update was submitted but no fresh on-chain price is available yet");
   }
 }
 
