@@ -9,6 +9,8 @@ dist/
 out/
 *.tsbuildinfo
 next-env.d.ts
+client/AGENTS.md
+client/CLAUDE.md
 
 contracts/target/
 contracts/.anchor/

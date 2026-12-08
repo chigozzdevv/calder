@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "TypeScript SDK for integrating Solana apps with Calder",
-  "files": ["dist", "README.md"],
+  "files": ["dist"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
