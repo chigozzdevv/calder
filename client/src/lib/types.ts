@@ -245,6 +245,8 @@ export interface ClaimItem {
   markValueUsd: number;
   openedAt: number;
   redeemable: boolean;
+  sellable: boolean;
+  closesAt: number;
   payoutUsd: number;
 }
 

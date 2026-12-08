@@ -1,11 +1,24 @@
 import { NextResponse } from "next/server";
-import { prepareBindEventClaimTx, prepareRedeemClaimTx } from "@/server/tx-builder";
+import { prepareBindEventClaimTx, prepareRedeemClaimTx, prepareSellEventClaimTx } from "@/server/tx-builder";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
+    if (body.action === "sell") {
+      const ownerStr = String(body.owner ?? "");
+      const claimStr = String(body.claim ?? "");
+      if (!ownerStr || !claimStr) {
+        return NextResponse.json({ error: "Missing owner or claim address" }, { status: 400 });
+      }
+      const sharesUsd = body.sharesUsd ? Number(body.sharesUsd) : undefined;
+      if (sharesUsd !== undefined && (!Number.isFinite(sharesUsd) || sharesUsd <= 0)) {
+        return NextResponse.json({ error: "Enter shares to sell" }, { status: 400 });
+      }
+      const slippageBps = body.slippageBps ? Number(body.slippageBps) : 350;
+      return NextResponse.json(await prepareSellEventClaimTx({ ownerStr, claimStr, sharesUsd, slippageBps }));
+    }
     if (body.action === "redeem") {
       const ownerStr = String(body.owner ?? "");
       const claimStr = String(body.claim ?? "");

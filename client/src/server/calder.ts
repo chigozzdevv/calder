@@ -1164,6 +1164,11 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
     }
 
     const markUnit = outcome === "yes" ? yesFraction : 1 - yesFraction;
+    const sellable =
+      phase === "listed" &&
+      Boolean(marketAcc) &&
+      Date.now() / 1000 < Number(marketAcc?.closesAt ?? 0) &&
+      activeVenuePrices.has(account.market.toBase58());
 
     return {
       address: publicKey.toBase58(),
@@ -1180,6 +1185,8 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
       markValueUsd: redeemable ? payoutUsd : sharesUsd * markUnit,
       openedAt: Number(account.openedAt),
       redeemable,
+      sellable,
+      closesAt: Number(marketAcc?.closesAt ?? 0),
       payoutUsd,
     };
   });

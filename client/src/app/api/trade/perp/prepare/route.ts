@@ -1,18 +1,30 @@
 import { NextResponse } from "next/server";
-import { prepareClosePerpTx, prepareOpenPerpTx } from "@/server/tx-builder";
+import { prepareAdjustPerpTx, prepareClosePerpTx, prepareOpenPerpTx } from "@/server/tx-builder";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
-    if (body.action === "close") {
+    if (body.action === "close" || body.action === "adjust") {
       const ownerStr = String(body.owner ?? "");
       const positionStr = String(body.position ?? "");
       if (!ownerStr || !positionStr) {
         return NextResponse.json({ error: "Missing owner or position address" }, { status: 400 });
       }
-      const res = await prepareClosePerpTx({ ownerStr, positionStr });
+      if (body.action === "adjust") {
+        const amountUsd = Number(body.amountUsd ?? 0);
+        if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
+          return NextResponse.json({ error: "Enter an amount" }, { status: 400 });
+        }
+        const adjustment = body.adjustment === "remove" ? "remove" : "add";
+        return NextResponse.json(await prepareAdjustPerpTx({ ownerStr, positionStr, adjustment, amountUsd }));
+      }
+      const sizeUsd = body.sizeUsd ? Number(body.sizeUsd) : undefined;
+      if (sizeUsd !== undefined && (!Number.isFinite(sizeUsd) || sizeUsd <= 0)) {
+        return NextResponse.json({ error: "Enter a size to close" }, { status: 400 });
+      }
+      const res = await prepareClosePerpTx({ ownerStr, positionStr, sizeUsd });
       return NextResponse.json(res);
     }
 

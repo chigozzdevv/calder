@@ -15,6 +15,7 @@ import {
   capOf,
   calderFeeBps,
   claimCost,
+  claimProceeds,
   eventClaimPrice,
   openPrice,
   skewSpread,
@@ -248,9 +249,70 @@ export async function prepareOpenPerpTx(input: {
   });
 }
 
+export async function prepareAdjustPerpTx(input: {
+  ownerStr: string;
+  positionStr: string;
+  adjustment: "add" | "remove";
+  amountUsd: number;
+}): Promise<PrepareTxResponse> {
+  const owner = new PublicKey(input.ownerStr);
+  const positionPubkey = new PublicKey(input.positionStr);
+  const program = await getCalderProgram();
+  const position = await program.account.position.fetch(positionPubkey);
+  if (!position.owner.equals(owner)) {
+    throw new Error("Connected wallet does not own this position");
+  }
+  const amount = BigInt(Math.round(input.amountUsd * Number(USDC)));
+  if (amount <= 0n) throw new Error("Enter an amount");
+
+  const vault = derivePda("vault");
+  const [feed, vaultState] = await Promise.all([
+    program.account.feed.fetch(position.feed),
+    program.account.vault.fetch(vault),
+  ]);
+  const pythRes = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: feed.exponent });
+  const ownerUsdc = getAssociatedTokenAddressSync(vaultState.usdcMint, owner);
+  const value = new BN(amount.toString());
+
+  const tx = await program.methods
+    .adjustPosition(input.adjustment === "add" ? { add: [value] } : { remove: [value] })
+    .accountsStrict({
+      owner,
+      position: positionPubkey,
+      app: position.app,
+      backing: derivePda("backing", position.app.toBuffer()),
+      market: position.market,
+      feed: position.feed,
+      vault,
+      sharedReserve: derivePda("shared-reserve"),
+      escrow: derivePda("escrow", positionPubkey.toBuffer()),
+      ownerUsdc,
+      vaultTokens: vaultState.tokens,
+      priceUpdate: pythRes.account,
+      tokenProgram: TOKEN_PROGRAM_ID,
+    })
+    .preInstructions([
+      ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
+      createAssociatedTokenAccountIdempotentInstruction(owner, ownerUsdc, owner, vaultState.usdcMint),
+    ])
+    .transaction();
+
+  return finalizePreparedTx({
+    tx,
+    owner,
+    summary: {
+      action: input.adjustment === "add" ? "Add margin" : "Remove margin",
+      position: positionPubkey.toBase58(),
+      amountUsd: input.amountUsd,
+    },
+    targetAddress: positionPubkey.toBase58(),
+  });
+}
+
 export async function prepareClosePerpTx(input: {
   ownerStr: string;
   positionStr: string;
+  sizeUsd?: number;
 }): Promise<PrepareTxResponse> {
   const owner = new PublicKey(input.ownerStr);
   const positionPubkey = new PublicKey(input.positionStr);
@@ -271,9 +333,13 @@ export async function prepareClosePerpTx(input: {
 
   const pythRes = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: feed.exponent });
   const ownerUsdc = getAssociatedTokenAddressSync(vaultState.usdcMint, owner);
+  const fullSize = BigInt(position.size.toString());
+  const requested = input.sizeUsd ? BigInt(Math.round(input.sizeUsd * Number(USDC))) : fullSize;
+  if (requested <= 0n) throw new Error("Enter a size to close");
+  const partial = requested < fullSize;
 
   const closeTx = await program.methods
-    .closePosition(null, null, null)
+    .closePosition(partial ? new BN(requested.toString()) : null, null, null)
     .accountsStrict({
       closer: owner,
       payer: owner,
@@ -304,9 +370,9 @@ export async function prepareClosePerpTx(input: {
     tx: closeTx,
     owner,
     summary: {
-      action: "Close SOL-PERP Position",
+      action: partial ? "Reduce SOL-PERP Position" : "Close SOL-PERP Position",
       position: positionPubkey.toBase58(),
-      sizeUsd: Number(position.size.toString()) / Number(USDC),
+      sizeUsd: Number(partial ? requested : fullSize) / Number(USDC),
     },
     targetAddress: positionPubkey.toBase58(),
   });
@@ -440,6 +506,104 @@ export async function prepareBindEventClaimTx(input: {
     },
     targetAddress: claimPubkey.toBase58(),
     nonce: nonce.toString(),
+  });
+}
+
+export async function prepareSellEventClaimTx(input: {
+  ownerStr: string;
+  claimStr: string;
+  sharesUsd?: number;
+  slippageBps?: number;
+}): Promise<PrepareTxResponse> {
+  const owner = new PublicKey(input.ownerStr);
+  const claimPubkey = new PublicKey(input.claimStr);
+  const program = await getCalderProgram();
+  const vault = derivePda("vault");
+
+  const claim = await program.account.claim.fetch(claimPubkey);
+  if (!claim.owner.equals(owner)) {
+    throw new Error("Connected wallet does not own this claim");
+  }
+  const market = await program.account.eventMarket.fetch(claim.market);
+  const [app, vaultState, polySnap] = await Promise.all([
+    program.account.app.fetch(claim.app),
+    program.account.vault.fetch(vault),
+    fetchPolymarketSnapshot(market.venueMarket),
+  ]);
+
+  const held = BigInt(claim.shares.toString());
+  const requested = input.sharesUsd ? BigInt(Math.round(input.sharesUsd * Number(USDC))) : held;
+  const shares = requested > held ? held : requested;
+  if (shares <= 0n) throw new Error("Enter shares to sell");
+
+  const outcome: "yes" | "no" = "yes" in (claim.outcome as Record<string, unknown>) ? "yes" : "no";
+  const venueUpdate = await signVenueUpdate(polySnap);
+  const appBacking = BigInt(app.ledger.backing.toString());
+  const capLimit = appBacking > 0n ? (appBacking * 3n * EVENT_LIMITS.perMarketCapBps) / 20_000n : 2_000n * USDC;
+  const quoted = eventClaimPrice({
+    trade: "sell",
+    outcome,
+    bid: polySnap.bidUnits,
+    ask: polySnap.askUnits,
+    exposure: BigInt(market.capacity.capacityUsed.toString()),
+    exposureCap: capLimit > 0n ? capLimit : 2_000n * USDC,
+  });
+  const proceeds = claimProceeds(shares, quoted.price);
+  const slippageBps = BigInt(Math.max(100, Math.min(800, Math.round(input.slippageBps ?? 350))));
+  const minProceeds = proceeds - (proceeds * slippageBps) / 10_000n;
+
+  const groups = await resolveRiskGroups(program, [
+    market.group,
+    ...market.tags.map((tag) => ({ tag: [tag] } as IdlTypes<Calder>["groupKey"])),
+  ]);
+  const relayKey = new PublicKey(venueUpdate.signer);
+  const relayIx = ed25519VerifyIx(relayKey, venueUpdate.message, venueUpdate.signature);
+  const ownerUsdc = getAssociatedTokenAddressSync(vaultState.usdcMint, owner);
+
+  const tx = await program.methods
+    .sellEventClaim(new BN(shares.toString()), new BN(minProceeds.toString()), {
+      venue: venueUpdate.update.venue,
+      venueMarket: venueUpdate.update.venueMarket,
+      bid: new BN(venueUpdate.update.bid),
+      ask: new BN(venueUpdate.update.ask),
+      bidDepth: new BN(venueUpdate.update.bidDepth),
+      askDepth: new BN(venueUpdate.update.askDepth),
+      readAt: new BN(venueUpdate.update.readAt),
+    })
+    .accountsStrict({
+      owner,
+      claim: claimPubkey,
+      app: claim.app,
+      backing: derivePda("backing", claim.app.toBuffer()),
+      market: claim.market,
+      relayer: derivePda("relayer", relayKey.toBuffer()),
+      vault,
+      sharedReserve: derivePda("shared-reserve"),
+      fill: derivePda("fill", claim.market.toBuffer(), market.fills.toArrayLike(Buffer, "le", 8)),
+      ownerUsdc,
+      vaultTokens: vaultState.tokens,
+      instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+      tokenProgram: TOKEN_PROGRAM_ID,
+      systemProgram: SystemProgram.programId,
+    })
+    .remainingAccounts(groups)
+    .preInstructions([
+      ComputeBudgetProgram.setComputeUnitLimit({ units: 450_000 }),
+      createAssociatedTokenAccountIdempotentInstruction(owner, ownerUsdc, owner, vaultState.usdcMint),
+      relayIx,
+    ])
+    .transaction();
+
+  return finalizePreparedTx({
+    tx,
+    owner,
+    summary: {
+      action: `Sell ${outcome.toUpperCase()} Claim`,
+      sharesUsd: Number(shares) / Number(USDC),
+      quotePrice: Number(quoted.price) / Number(PRICE_SCALE),
+      minProceedsUsd: Number(minProceeds) / Number(USDC),
+    },
+    targetAddress: claimPubkey.toBase58(),
   });
 }
 
