@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/dist
+.git
+.env
+.env.*
+.keys
+.claude
+.agents
+contracts/target
+contracts/.anchor
+test-ledger
+*.log

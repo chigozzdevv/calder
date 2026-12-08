@@ -1,0 +1,32 @@
+x-calder: &calder
+  image: calder:latest
+  build: .
+  env_file: .env
+  volumes:
+    - ./.keys:/app/.keys:ro
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *calder
+    environment:
+      CALDER_PYTH_PAYER_KEYPAIR: /app/.keys/devnet-deployer.json
+    mem_limit: 1g
+    networks:
+      edge:
+        aliases: [calder-web]
+
+  keeper:
+    <<: *calder
+    working_dir: /app/server
+    command: ["node", "src/keeper/index.ts", "--submit"]
+    environment:
+      CALDER_KEEPER_KEYPAIR: /app/.keys/devnet-deployer.json
+      CALDER_RELAYER_KEYPAIR: /app/.keys/devnet-prediction-relayer-one.json
+      CALDER_POLL_MS: "30000"
+    mem_limit: 512m
+    depends_on: [web]
+
+networks:
+  edge:
+    name: calder-edge
