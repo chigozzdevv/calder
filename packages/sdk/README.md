@@ -1,5 +1,11 @@
 # Calder SDK
 
+Install the SDK and Anchor wallet library in a Node.js 25.6+ project:
+
+```sh
+npm install @calder/sdk @coral-xyz/anchor
+```
+
 Create a client with an Anchor-compatible wallet and the RPC for the deployed network.
 
 ```ts
@@ -72,7 +78,7 @@ const { address, signature } = await quote.bind({
 
 Both `quote` methods currently prepare the supplied order. The caller obtains the Pyth update and price or the signed venue update. The program verifies the update and calculates the execution price.
 
-`pythPriceSource` reads candidate Pyth receiver accounts alongside the Solana Clock, checks the receiver, feed ID, exponent, full verification and freshness, and selects the newest usable update. It reuses a recent blockhash across reads and requires a price snapshot from at least the blockhash's slot. The default two-second age margin leaves time for transaction submission within Calder's five-second on-chain limit.
+`pythPriceSource` reads candidate Pyth receiver accounts alongside the Solana Clock, checks the receiver, feed ID, exponent, full verification and freshness, and selects the newest usable update. It reuses a recent blockhash across reads and requires a price snapshot from at least the blockhash's slot. The default age limit is five seconds, matching Calder's on-chain limit. When the price expires before execution, pass a callback so the SDK can fetch a newer update and retry.
 
 ```ts
 import { pythPriceSource } from "@calder/sdk";

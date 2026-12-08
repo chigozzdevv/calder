@@ -218,9 +218,6 @@ importers:
 
   packages/sdk:
     dependencies:
-      '@calder/bindings':
-        specifier: workspace:*
-        version: link:../bindings
       '@coral-xyz/anchor':
         specifier: 0.31.1
         version: 0.31.1(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
@@ -230,6 +227,13 @@ importers:
       '@solana/web3.js':
         specifier: 1.98.4
         version: 1.98.4(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
+    devDependencies:
+      '@types/node':
+        specifier: 25.9.9
+        version: 25.9.9
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
 
   server:
     dependencies:

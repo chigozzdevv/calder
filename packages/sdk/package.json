@@ -1,14 +1,32 @@
 {
   "name": "@calder/sdk",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
-  "scripts": { "typecheck": "tsc --noEmit", "test": "node --test test/*.test.ts" },
+  "description": "TypeScript SDK for integrating Solana apps with Calder",
+  "files": ["dist", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-idl.mjs",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "publishConfig": { "access": "public" },
+  "engines": { "node": ">=25.6.0" },
   "dependencies": {
-    "@calder/bindings": "workspace:*",
     "@coral-xyz/anchor": "0.31.1",
     "@solana/spl-token": "0.4.14",
     "@solana/web3.js": "1.98.4"
+  },
+  "devDependencies": {
+    "@types/node": "25.9.9",
+    "typescript": "5.9.3"
   }
 }

@@ -1,9 +1,9 @@
 import { AnchorProvider, BN, utils } from "@coral-xyz/anchor";
 import type { IdlTypes } from "@coral-xyz/anchor";
-import type { Calder } from "@calder/bindings";
+import type { Calder } from "./generated/calder.ts";
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import type { Wallet } from "@coral-xyz/anchor";
-import { loadCalderProgram } from "@calder/bindings";
+import { loadCalderProgram } from "./program.ts";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Connection, Ed25519Program, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, clusterApiUrl } from "@solana/web3.js";
 import type { Commitment, Keypair } from "@solana/web3.js";
