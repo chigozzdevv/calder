@@ -1,7 +1,7 @@
 {
   "hosting": {
-    "site": "calder",
-    "public": "client/out",
+    "site": "calder-markets",
+    "public": "client/.next-export",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "trailingSlash": true,
     "headers": [
