@@ -12,6 +12,7 @@ import {
   PRICE_SCALE,
   TIERS,
   USDC,
+  capOf,
   calderFeeBps,
   claimCost,
   eventClaimPrice,
@@ -27,23 +28,22 @@ import {
 import {
   ComputeBudgetProgram,
   Ed25519Program,
-  Keypair,
   PublicKey,
   SYSVAR_INSTRUCTIONS_PUBKEY,
   SystemProgram,
   Transaction,
 } from "@solana/web3.js";
+import type { SendOptions } from "@solana/web3.js";
 import type { PrepareTxResponse } from "@/lib/types";
-import { derivePda, getCalderProgram, invalidateReadCaches, u64Le } from "./calder";
+import { derivePda, getCalderProgram, invalidateReadCaches, u64Le, vaultValueAt } from "./calder";
 import {
-  getDemoTraderKeypair,
   getPerpAppSignerKeypair,
   getPredictionAppSignerKeypair,
   getServerConfig,
 } from "./env";
 import { fetchPolymarketSnapshot, signVenueUpdate } from "./polymarket";
 import { submitSignedTransaction } from "./net";
-import { ensureFreshPythPrice, getPythPriceAccount, readLivePythOracle } from "./pyth";
+import { ensureFreshPythPrice, getPythPriceAccount, readOnChainPythAccount } from "./pyth";
 
 function ed25519VerifyIx(pubkey: PublicKey, messageBase64: string, signatureBase64: string) {
   return Ed25519Program.createInstructionWithPublicKey({
@@ -90,48 +90,18 @@ async function resolveRiskGroups(
   return [...found.values()].map((pubkey) => ({ pubkey, isSigner: false, isWritable: true }));
 }
 
-async function finalizePreparedOrDemo(params: {
+async function finalizePreparedTx(params: {
   tx: Transaction;
   owner: PublicKey;
-  executeDemo: boolean;
-  demoSigner?: Keypair | null;
   summary: Record<string, string | number>;
   targetAddress?: string;
   nonce?: string;
-  pythPublished?: boolean;
-  pythSignatures?: string[];
-  minContextSlot?: number;
 }): Promise<PrepareTxResponse> {
   const program = await getCalderProgram();
   const connection = program.provider.connection;
-  const latest = await connection.getLatestBlockhash("confirmed");
+  const latest = await connection.getLatestBlockhashAndContext("confirmed");
   params.tx.feePayer = params.owner;
-  params.tx.recentBlockhash = latest.blockhash;
-
-  if (params.executeDemo) {
-    const signer = params.demoSigner ?? getDemoTraderKeypair();
-    if (!signer || !signer.publicKey.equals(params.owner)) {
-      throw new Error("Demo signer is unavailable or does not match requested owner");
-    }
-    params.tx.sign(signer);
-    const sigBytes = params.tx.signature;
-    if (!sigBytes) throw new Error("Failed to sign demo transaction");
-    const signature = utils.bytes.bs58.encode(sigBytes);
-    await submitSignedTransaction(connection, Buffer.from(params.tx.serialize()), signature, "confirmed", {
-      preflightCommitment: "processed",
-      minContextSlot: params.minContextSlot,
-    });
-    invalidateReadCaches();
-    return {
-      mode: "demo",
-      signature,
-      summary: params.summary,
-      targetAddress: params.targetAddress,
-      nonce: params.nonce,
-      pythPublished: params.pythPublished,
-      pythSignatures: params.pythSignatures,
-    };
-  }
+  params.tx.recentBlockhash = latest.value.blockhash;
 
   return {
     mode: "wallet",
@@ -139,10 +109,9 @@ async function finalizePreparedOrDemo(params: {
     summary: params.summary,
     targetAddress: params.targetAddress,
     nonce: params.nonce,
-    blockhash: latest.blockhash,
-    lastValidBlockHeight: latest.lastValidBlockHeight,
-    pythPublished: params.pythPublished,
-    pythSignatures: params.pythSignatures,
+    blockhash: latest.value.blockhash,
+    lastValidBlockHeight: latest.value.lastValidBlockHeight,
+    minContextSlot: latest.context.slot,
   };
 }
 
@@ -155,7 +124,6 @@ export async function prepareOpenPerpTx(input: {
   leverage?: number;
   slippageBps?: number;
   autoRenew?: boolean;
-  executeDemo: boolean;
 }): Promise<PrepareTxResponse> {
   const cfg = getServerConfig();
   const owner = new PublicKey(input.ownerStr);
@@ -166,10 +134,13 @@ export async function prepareOpenPerpTx(input: {
   const vault = derivePda("vault");
   const sharedReserve = derivePda("shared-reserve");
 
-  const market = await program.account.perpMarket.fetch(marketPubkey);
-  const [app, feed, vaultState] = await Promise.all([
-    program.account.app.fetch(market.app),
-    program.account.feed.fetch(market.feed),
+  const initialMarket = await program.account.perpMarket.fetch(marketPubkey);
+  const initialFeed = await program.account.feed.fetch(initialMarket.feed);
+  const pythRes = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: initialFeed.exponent });
+  const [market, app, feed, vaultState] = await Promise.all([
+    program.account.perpMarket.fetch(marketPubkey),
+    program.account.app.fetch(initialMarket.app),
+    program.account.feed.fetch(initialMarket.feed),
     program.account.vault.fetch(vault),
   ]);
 
@@ -179,25 +150,28 @@ export async function prepareOpenPerpTx(input: {
     throw new Error("Server is missing the authorized signer key for this Perp app");
   }
 
-  const pythRes = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: feed.exponent });
   const feedHex = Buffer.from(feed.pythFeedId).toString("hex");
-  const oracle = await readLivePythOracle(feed.exponent, feedHex);
-  if (oracle.price <= 0) throw new Error("Unable to read live Pyth price");
+  const oracle = await readOnChainPythAccount(pythRes.account, feedHex);
+  if (!oracle || !oracle.verified || oracle.exponent !== feed.exponent || oracle.ageSeconds > 5 || oracle.price <= 0) {
+    throw new Error("Unable to read the verified Pyth price used by this trade");
+  }
 
   const resolvedSizeUsd = input.sizeUsd && input.sizeUsd > 0 ? input.sizeUsd : input.collateralUsd * (input.leverage ?? 1);
   const collateral = BigInt(Math.round(input.collateralUsd * Number(USDC)));
   const size = BigInt(Math.round(resolvedSizeUsd * Number(USDC)));
-  const basePrice = BigInt(Math.round(oracle.price * Number(PRICE_SCALE)));
-  const conf = BigInt(Math.round(Math.max(oracle.conf, oracle.price * 0.0005) * Number(PRICE_SCALE)));
-  const netBefore = BigInt(market.longs.size.toString()) - BigInt(market.shorts.size.toString());
+  const basePrice = oracle.priceMantissa;
+  const minimumConf = (basePrice + 1_999n) / 2_000n;
+  const conf = oracle.confMantissa > minimumConf ? oracle.confMantissa : minimumConf;
+  const netBefore = BigInt(feed.longSize.toString()) - BigInt(feed.shortSize.toString());
   const netAfter = netBefore + (input.side === "long" ? size : -size);
-  const feedNetCap = (BigInt(vaultState.lpCapital.toString()) * BigInt(feed.feedNetCapBps.toString())) / 10_000n;
+  const vaultValue = vaultValueAt(vaultState, BigInt(Math.floor(Date.now() / 1000)));
+  const feedNetCap = capOf(vaultValue, BigInt(feed.feedNetCapBps.toString()));
   const tier: 1 | 2 | 3 = "one" in (feed.tier as Record<string, unknown>) || "tier1" in (feed.tier as Record<string, unknown>)
     ? 1
     : "two" in (feed.tier as Record<string, unknown>) || "tier2" in (feed.tier as Record<string, unknown>)
       ? 2
       : 3;
-  const skew = skewSpread(basePrice, TIERS[tier].maxSkewSpreadBps, netBefore, netAfter, feedNetCap > 0n ? feedNetCap : 100_000n * USDC);
+  const skew = skewSpread(basePrice, TIERS[tier].maxSkewSpreadBps, netBefore, netAfter, feedNetCap);
   const quotePrice = openPrice(input.side, basePrice, conf, skew);
   const slippageBps = BigInt(Math.max(50, Math.min(500, Math.round(input.slippageBps ?? 200))));
   const autoRenew = input.autoRenew ?? true;
@@ -259,28 +233,24 @@ export async function prepareOpenPerpTx(input: {
     .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 450_000 }), authIx])
     .transaction();
 
-  return finalizePreparedOrDemo({
+  return finalizePreparedTx({
     tx: bindTx,
     owner,
-    executeDemo: input.executeDemo,
     summary: {
       action: `Open ${input.side.toUpperCase()} SOL-PERP`,
       sizeUsd: resolvedSizeUsd,
       collateralUsd: input.collateralUsd,
-      quotePrice: Number(quotePrice) / Number(PRICE_SCALE),
+      quotePrice: Number(quotePrice) * 10 ** oracle.exponent,
       pythAccount: pythRes.account.toBase58(),
     },
     targetAddress: position.toBase58(),
     nonce: nonce.toString(),
-    pythPublished: pythRes.signatures.length > 0,
-    pythSignatures: pythRes.signatures,
   });
 }
 
 export async function prepareClosePerpTx(input: {
   ownerStr: string;
   positionStr: string;
-  executeDemo: boolean;
 }): Promise<PrepareTxResponse> {
   const owner = new PublicKey(input.ownerStr);
   const positionPubkey = new PublicKey(input.positionStr);
@@ -330,18 +300,15 @@ export async function prepareClosePerpTx(input: {
     ])
     .transaction();
 
-  return finalizePreparedOrDemo({
+  return finalizePreparedTx({
     tx: closeTx,
     owner,
-    executeDemo: input.executeDemo,
     summary: {
       action: "Close SOL-PERP Position",
       position: positionPubkey.toBase58(),
       sizeUsd: Number(position.size.toString()) / Number(USDC),
     },
     targetAddress: positionPubkey.toBase58(),
-    pythPublished: pythRes.signatures.length > 0,
-    pythSignatures: pythRes.signatures,
   });
 }
 
@@ -351,7 +318,6 @@ export async function prepareBindEventClaimTx(input: {
   outcome: "yes" | "no";
   sharesUsd: number;
   slippageBps?: number;
-  executeDemo: boolean;
 }): Promise<PrepareTxResponse> {
   const cfg = getServerConfig();
   const owner = new PublicKey(input.ownerStr);
@@ -463,10 +429,9 @@ export async function prepareBindEventClaimTx(input: {
     .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 450_000 }), appIx, relayIx])
     .transaction();
 
-  return finalizePreparedOrDemo({
+  return finalizePreparedTx({
     tx: bindTx,
     owner,
-    executeDemo: input.executeDemo,
     summary: {
       action: `Buy ${input.outcome.toUpperCase()} Claim`,
       sharesUsd: input.sharesUsd,
@@ -481,7 +446,6 @@ export async function prepareBindEventClaimTx(input: {
 export async function prepareRedeemClaimTx(input: {
   ownerStr: string;
   claimStr: string;
-  executeDemo: boolean;
 }): Promise<PrepareTxResponse> {
   const owner = new PublicKey(input.ownerStr);
   const claimPubkey = new PublicKey(input.claimStr);
@@ -511,10 +475,9 @@ export async function prepareRedeemClaimTx(input: {
     .preInstructions([createAssociatedTokenAccountIdempotentInstruction(owner, ownerUsdc, owner, vaultState.usdcMint)])
     .transaction();
 
-  return finalizePreparedOrDemo({
+  return finalizePreparedTx({
     tx,
     owner,
-    executeDemo: input.executeDemo,
     summary: {
       action: "Redeem Prediction Claim",
       claim: claimPubkey.toBase58(),
@@ -531,7 +494,6 @@ export async function prepareVaultActionTx(input: {
   minAmountUsd?: number | null;
   appAddressStr?: string;
   requestAddressStr?: string;
-  executeDemo: boolean;
 }): Promise<PrepareTxResponse> {
   const owner = new PublicKey(input.ownerStr);
   const program = await getCalderProgram();
@@ -559,10 +521,9 @@ export async function prepareVaultActionTx(input: {
       .preInstructions([createAssociatedTokenAccountIdempotentInstruction(owner, ownerShares, owner, vaultState.shareMint)])
       .transaction();
 
-    return finalizePreparedOrDemo({
+    return finalizePreparedTx({
       tx,
       owner,
-      executeDemo: input.executeDemo,
       summary: { action: "Deposit USDC to Shared Vault", amountUsd: input.amountUsd ?? 0 },
     });
   }
@@ -585,10 +546,9 @@ export async function prepareVaultActionTx(input: {
       })
       .transaction();
 
-    return finalizePreparedOrDemo({
+    return finalizePreparedTx({
       tx,
       owner,
-      executeDemo: input.executeDemo,
       summary: { action: "Queue Vault Share Withdrawal", shares: input.shares ?? 0 },
       targetAddress: requestPda.toBase58(),
     });
@@ -609,10 +569,9 @@ export async function prepareVaultActionTx(input: {
       })
       .transaction();
 
-    return finalizePreparedOrDemo({
+    return finalizePreparedTx({
       tx,
       owner,
-      executeDemo: input.executeDemo,
       summary: { action: "Cancel Vault Withdrawal", request: requestPubkey.toBase58() },
       targetAddress: requestPubkey.toBase58(),
     });
@@ -644,10 +603,9 @@ export async function prepareVaultActionTx(input: {
       .preInstructions([createAssociatedTokenAccountIdempotentInstruction(owner, ownerBackingTokens, owner, backingState.mint)])
       .transaction();
 
-    return finalizePreparedOrDemo({
+    return finalizePreparedTx({
       tx,
       owner,
-      executeDemo: input.executeDemo,
       summary: { action: "Deposit App First-Loss Backing", amountUsd: input.amountUsd ?? 0, app: appPubkey.toBase58() },
     });
   }
@@ -670,10 +628,9 @@ export async function prepareVaultActionTx(input: {
       })
       .transaction();
 
-    return finalizePreparedOrDemo({
+    return finalizePreparedTx({
       tx,
       owner,
-      executeDemo: input.executeDemo,
       summary: { action: "Queue App Backing Withdrawal", shares: input.shares ?? 0 },
       targetAddress: requestPda.toBase58(),
     });
@@ -693,19 +650,19 @@ export async function prepareVaultActionTx(input: {
     })
     .transaction();
 
-  return finalizePreparedOrDemo({
+  return finalizePreparedTx({
     tx,
     owner,
-    executeDemo: input.executeDemo,
     summary: { action: "Cancel Backing Withdrawal", request: requestPubkey.toBase58() },
     targetAddress: requestPubkey.toBase58(),
   });
 }
 
-export async function broadcastSignedClientTx(signedTransactionBase64: string): Promise<{
-  signature: string;
-  pythRefreshed: boolean;
-}> {
+export async function broadcastSignedClientTx(
+  signedTransactionBase64: string,
+  minContextSlot?: number,
+  lastValidBlockHeight?: number,
+): Promise<{ signature: string }> {
   const raw = Buffer.from(signedTransactionBase64, "base64");
   const tx = Transaction.from(raw);
   const sigBytes = tx.signature;
@@ -714,17 +671,54 @@ export async function broadcastSignedClientTx(signedTransactionBase64: string): 
   }
   const pythAccount = getPythPriceAccount();
   const usesPythAccount = tx.compileMessage().staticAccountKeys.some((key) => key.equals(pythAccount));
-  let pythRefreshed = false;
+  const program = await getCalderProgram();
+  const connection = program.provider.connection;
+  if (lastValidBlockHeight !== undefined) {
+    const currentBlockHeight = await connection.getBlockHeight("confirmed");
+    if (currentBlockHeight > lastValidBlockHeight) {
+      throw new Error("This transaction expired before broadcast. Please prepare it again.");
+    }
+  }
   if (usesPythAccount) {
-    const res = await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: -8 });
-    pythRefreshed = res.signatures.length > 0;
+    await ensureFreshPythPrice({ maxAgeSeconds: 1, expectedExponent: -8 });
   }
 
-  const program = await getCalderProgram();
+  if (lastValidBlockHeight !== undefined) {
+    const currentBlockHeight = await connection.getBlockHeight("confirmed");
+    if (currentBlockHeight > lastValidBlockHeight) {
+      throw new Error("This transaction expired before broadcast. Please prepare it again.");
+    }
+  }
+
   const signature = utils.bytes.bs58.encode(sigBytes);
-  await submitSignedTransaction(program.provider.connection, raw, signature, "confirmed", {
-    preflightCommitment: "processed",
-  });
+  const submitOptions: SendOptions = {
+    preflightCommitment: "confirmed",
+    ...(minContextSlot === undefined ? {} : { minContextSlot }),
+  };
+  try {
+    await submitSignedTransaction(connection, raw, signature, "confirmed", submitOptions, lastValidBlockHeight);
+  } catch (error) {
+    const errorText = error instanceof Error ? error.message : String(error);
+    const blockhashUnavailable = /blockhash not found/i.test(errorText);
+    if (!blockhashUnavailable || lastValidBlockHeight === undefined) throw error;
+
+    const currentBlockHeight = await connection.getBlockHeight("confirmed");
+    if (currentBlockHeight > lastValidBlockHeight) {
+      throw new Error("This transaction expired before broadcast. Please prepare it again.");
+    }
+
+    // Some RPC preflight backends do not have the fetched confirmed blockhash in
+    // their local bank yet. If the blockhash is still within its validity window,
+    // relay it once without simulation and rely on on-chain confirmation/errors.
+    await submitSignedTransaction(
+      connection,
+      raw,
+      signature,
+      "confirmed",
+      { ...submitOptions, skipPreflight: true, maxRetries: 3 },
+      lastValidBlockHeight,
+    );
+  }
   invalidateReadCaches();
-  return { signature, pythRefreshed };
+  return { signature };
 }

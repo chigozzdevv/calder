@@ -10,7 +10,7 @@ let envLoaded = false;
 export function getRepoRoot(): string {
   const candidates = [process.cwd(), path.resolve(process.cwd(), "..")];
   for (const candidate of candidates) {
-    if (fs.existsSync(path.join(candidate, "contracts/target/idl/calder.json"))) {
+    if (fs.existsSync(path.join(candidate, "pnpm-workspace.yaml"))) {
       return candidate;
     }
   }
@@ -44,7 +44,7 @@ export function ensureServerEnv(): void {
     envLoaded = true;
   }
   if (!process.env.CALDER_IDL_PATH) {
-    process.env.CALDER_IDL_PATH = path.join(root, "contracts/target/idl/calder.json");
+    process.env.CALDER_IDL_PATH = path.join(root, "packages/sdk/src/generated/calder.json");
   }
 }
 
@@ -61,7 +61,6 @@ export interface ServerConfig {
   pythFeedId: string;
   pythShard: number;
   pythLookupTable?: PublicKey;
-  demoEnabled: boolean;
 }
 
 export function getServerConfig(): ServerConfig {
@@ -84,8 +83,6 @@ export function getServerConfig(): ServerConfig {
   const pythShard = Number.isInteger(parsedShard) && parsedShard > 0 ? parsedShard : 40541;
   const lookupStr = process.env.CALDER_PYTH_LOOKUP_TABLE?.trim();
   const pythLookupTable = lookupStr ? new PublicKey(lookupStr) : undefined;
-  const demoTrader = loadOptionalKeypair("CALDER_DEMO_TRADER_KEYPAIR", ".keys/devnet-deployer.json");
-
   return {
     network,
     rpcUrl,
@@ -95,7 +92,6 @@ export function getServerConfig(): ServerConfig {
     pythFeedId,
     pythShard,
     pythLookupTable,
-    demoEnabled: Boolean(demoTrader) && process.env.CALDER_DISABLE_DEMO_TRADER !== "true",
   };
 }
 
@@ -133,16 +129,4 @@ export function getPerpAppSignerKeypair(): Keypair | null {
 
 export function getPredictionAppSignerKeypair(): Keypair | null {
   return loadOptionalKeypair("CALDER_PREDICTION_SIGNER_KEYPAIR", ".keys/devnet-prediction-app.json");
-}
-
-export function getDemoTraderKeypair(): Keypair | null {
-  if (process.env.CALDER_DISABLE_DEMO_TRADER === "true") return null;
-  return loadOptionalKeypair("CALDER_DEMO_TRADER_KEYPAIR", ".keys/devnet-deployer.json");
-}
-
-export function isDemoExecutionAllowed(request: Request): boolean {
-  if (process.env.CALDER_DISABLE_DEMO_TRADER === "true") return false;
-  if (process.env.CALDER_ALLOW_REMOTE_DEMO === "true") return true;
-  const host = request.headers.get("host")?.toLowerCase() ?? "";
-  return host.startsWith("localhost:") || host.startsWith("127.0.0.1:") || host === "localhost" || host === "127.0.0.1";
 }

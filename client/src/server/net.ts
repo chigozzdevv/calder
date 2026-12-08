@@ -203,6 +203,7 @@ export async function submitSignedTransaction(
   signature: string,
   commitment: Commitment,
   options: SendOptions,
+  lastValidBlockHeight?: number,
 ): Promise<string> {
   const target =
     commitment === "max" || commitment === "root"
@@ -216,6 +217,7 @@ export async function submitSignedTransaction(
   let lastError: unknown;
   let mayHaveBeenSubmitted = false;
   let lastBroadcast = 0;
+  let lastExpiryCheck = 0;
 
   while (Date.now() < deadline) {
     if (Date.now() - lastBroadcast >= 2_000) {
@@ -251,6 +253,13 @@ export async function submitSignedTransaction(
     } catch (error) {
       if (error instanceof SendTransactionError) throw error;
       lastError = error;
+    }
+    if (lastValidBlockHeight !== undefined && Date.now() - lastExpiryCheck >= 2_000) {
+      lastExpiryCheck = Date.now();
+      const currentBlockHeight = await connection.getBlockHeight(commitment);
+      if (currentBlockHeight > lastValidBlockHeight) {
+        throw new Error(`Transaction ${signature} expired before confirmation. Check Explorer before retrying.`);
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

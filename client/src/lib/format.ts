@@ -1,5 +1,5 @@
 export function formatUsd(value: number, opts?: { compact?: boolean; signed?: boolean; decimals?: number }): string {
-  const decimals = opts?.decimals ?? (Math.abs(value) >= 1_000 ? 2 : Math.abs(value) >= 1 ? 2 : 4);
+  const decimals = opts?.decimals ?? (value === 0 || Math.abs(value) >= 1 ? 2 : 4);
   if (opts?.compact && Math.abs(value) >= 1_000) {
     const formatted = new Intl.NumberFormat("en-US", {
       notation: "compact",
@@ -17,12 +17,12 @@ export function formatUsd(value: number, opts?: { compact?: boolean; signed?: bo
 }
 
 export function formatPrice(value: number, mode: "perp" | "event" = "perp"): string {
-  if (!Number.isFinite(value) || value <= 0) return mode === "event" ? "$0.000" : "$0.00";
+  if (!Number.isFinite(value) || value <= 0) return mode === "event" ? "0.0¢" : "$0.00";
   if (mode === "event") {
     return `${(value * 100).toFixed(1)}¢`;
   }
   if (value >= 1_000) return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  if (value >= 1) return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`;
+  if (value >= 1) return `$${value.toFixed(3)}`;
   return `$${value.toFixed(4)}`;
 }
 

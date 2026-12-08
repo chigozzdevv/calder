@@ -97,6 +97,8 @@ export async function fetchHermesLatestPrice(feedIdHex?: string): Promise<{
 export async function readOnChainPythAccount(accountAddress: PublicKey, expectedFeedIdHex?: string): Promise<{
   price: number;
   conf: number;
+  priceMantissa: bigint;
+  confMantissa: bigint;
   exponent: number;
   publishTime: number;
   ageSeconds: number;
@@ -117,16 +119,20 @@ export async function readOnChainPythAccount(accountAddress: PublicKey, expected
   }
   const nowSec = Number(clock.data.readBigInt64LE(32));
   const verified = data[40] === 1;
-  const rawPrice = Number(data.readBigInt64LE(73));
-  const rawConf = Number(data.readBigUInt64LE(81));
+  const priceMantissa = data.readBigInt64LE(73);
+  const confMantissa = data.readBigUInt64LE(81);
   const exponent = data.readInt32LE(89);
   const publishTime = Number(data.readBigInt64LE(93));
   const factor = exponent < 0 ? 10 ** Math.abs(exponent) : 10 ** exponent;
+  const rawPrice = Number(priceMantissa);
+  const rawConf = Number(confMantissa);
   const price = exponent < 0 ? rawPrice / factor : rawPrice * factor;
   const conf = exponent < 0 ? rawConf / factor : rawConf * factor;
   return {
     price,
     conf,
+    priceMantissa,
+    confMantissa,
     exponent,
     publishTime,
     ageSeconds: Math.max(0, nowSec - publishTime),
@@ -230,7 +236,7 @@ async function publishFreshPythOnce(
     feedId: Buffer.from(cfg.pythFeedId, "hex"),
     exponent: expectedExponent,
     accounts: [account],
-    maxAgeSeconds: Math.max(2, maxAgeSeconds + 2),
+    maxAgeSeconds: 5,
     attempts: 6,
   });
 

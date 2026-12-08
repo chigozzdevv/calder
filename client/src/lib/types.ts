@@ -113,8 +113,6 @@ export interface OverviewResponse {
   };
   markets: MarketExplorerItem[];
   apps: AppOverviewItem[];
-  demoWalletPubkey: string | null;
-  demoEnabled: boolean;
 }
 
 export interface PerpMarketDetailResponse {
@@ -198,6 +196,7 @@ export interface EventMarketDetailResponse {
     bidDepthUsd: number;
     askDepthUsd: number;
     bookReadAt: number;
+    venueTradeable: boolean;
     outcomePrices: number[];
     resolutionYesFraction: number | null;
   };
@@ -226,6 +225,7 @@ export interface PositionItem {
   borrowOwedUsd: number;
   equityUsd: number;
   openedAt: number;
+  txSignature: string | null;
   autoRenew: boolean;
   maxMoveBps: number;
 }
@@ -311,24 +311,13 @@ export interface OrdersResponse {
   orders: OrderExplorerItem[];
 }
 
-export type PrepareTxResponse =
-  | {
-      mode: "wallet";
-      transactionBase64: string;
-      summary: Record<string, string | number>;
-      targetAddress?: string;
-      nonce?: string;
-      blockhash: string;
-      lastValidBlockHeight: number;
-      pythPublished?: boolean;
-      pythSignatures?: string[];
-    }
-  | {
-      mode: "demo";
-      signature: string;
-      summary: Record<string, string | number>;
-      targetAddress?: string;
-      nonce?: string;
-      pythPublished?: boolean;
-      pythSignatures?: string[];
-    };
+export interface PrepareTxResponse {
+  mode: "wallet";
+  transactionBase64: string;
+  summary: Record<string, string | number>;
+  targetAddress?: string;
+  nonce?: string;
+  blockhash: string;
+  lastValidBlockHeight: number;
+  minContextSlot: number;
+}

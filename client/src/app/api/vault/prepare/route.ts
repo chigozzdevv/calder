@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isDemoExecutionAllowed } from "@/server/env";
 import { prepareVaultActionTx } from "@/server/tx-builder";
 
 export const dynamic = "force-dynamic";
@@ -7,14 +6,6 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
-    const executeDemo = body.executeDemo === true;
-    if (executeDemo && !isDemoExecutionAllowed(request)) {
-      return NextResponse.json(
-        { error: "Server-signed demo execution is restricted to localhost or authorized environments." },
-        { status: 403 },
-      );
-    }
-
     const action = String(body.action ?? "") as
       | "deposit_lp"
       | "request_lp_withdraw"
@@ -35,7 +26,6 @@ export async function POST(request: Request) {
       minAmountUsd: body.minAmountUsd ? Number(body.minAmountUsd) : null,
       appAddressStr: body.appAddress ? String(body.appAddress) : undefined,
       requestAddressStr: body.requestAddress ? String(body.requestAddress) : undefined,
-      executeDemo,
     });
     return NextResponse.json(res);
   } catch (error) {

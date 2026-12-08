@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -40,7 +40,7 @@ import { Select } from "@/components/ui/select";
 type ExplorerTab = "all" | "perp" | "event" | "orders";
 type MarketSortKey = "price" | "liquidity" | "oi" | "fee";
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 50;
 
 const GREEN_PILL = "border-[#087940] bg-[#082619] text-[#10B981]";
 const BLUE_PILL = "border-[#2d5a92] bg-[#101f32] text-[#7eb5ff]";
@@ -147,19 +147,25 @@ export function MarketExplorer({
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
   const [page, setPage] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const tableContainerRef = useRef<HTMLDivElement>(null);
 
-  const markets = overview?.markets ?? [];
+  const scrollTableTop = () => {
+    tableContainerRef.current?.scrollTo({ top: 0 });
+  };
+
+  const markets = useMemo(() => overview?.markets ?? [], [overview?.markets]);
   const orderItems = orders?.orders ?? [];
-  const stats = overview?.stats;
 
   const handleTabChange = (next: ExplorerTab) => {
     setTab(next);
     setStatusFilter("all");
     setPage(0);
+    scrollTableTop();
   };
 
   const handleSort = (key: MarketSortKey) => {
     setPage(0);
+    scrollTableTop();
     if (sortKey === key) {
       setSortDir((d) => (d === -1 ? 1 : -1));
     } else {
@@ -236,9 +242,9 @@ export function MarketExplorer({
     <tr
       key={order.id}
       onClick={() => router.push(order.marketHref)}
-      className="cursor-pointer transition-colors hover:bg-[#1e1e31]"
+      className="group cursor-pointer transition-colors hover:bg-[#1e1e31]"
     >
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 pl-5 whitespace-nowrap">
+      <td className="sticky left-0 z-10 h-[42px] border-b border-r border-[#232336] bg-[#171725] px-3 py-2 pl-4 sm:pl-5 whitespace-nowrap shadow-[6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-[#1e1e31] xl:border-r-0 xl:shadow-none">
         <IdentifierCell
           value={order.id}
           href={order.txSignature ? explorerTxUrl(order.txSignature, overview?.network) : undefined}
@@ -315,12 +321,12 @@ export function MarketExplorer({
   );
 
   return (
-    <section>
-      {/* Termbook 3-column toolbar: Search+count | Centered Tabs | Status+Pagination */}
-      <div className="mb-3.5 grid grid-cols-1 items-center gap-3 lg:grid-cols-[minmax(220px,1fr)_auto_minmax(0,1fr)] lg:gap-4">
-        {/* Search bar with inline result count pill (Meteora #242436 input tone) */}
-        <label className="m-0 flex h-[38px] w-full items-center gap-2.5 rounded-[10px] border border-[#32324a] bg-[#242436] px-3 focus-within:border-[#EA6A32]/75">
-          <Filter aria-hidden="true" size={16} className="shrink-0 text-[#8f8fa8]" />
+    <section className="flex min-h-0 flex-1 flex-col">
+      {/* 3-zone toolbar: Search+count | Tabs | Status+Pagination aligned on one row from lg upward */}
+      <div className="mb-3.5 flex shrink-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-3 xl:gap-4">
+        {/* Search bar with inline result count pill */}
+        <label className="m-0 flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[10px] border border-[#32324a] bg-[#242436] px-3 focus-within:border-[#EA6A32]/75 lg:min-w-[185px] lg:max-w-[300px] lg:flex-1">
+          <Filter aria-hidden="true" size={15} className="shrink-0 text-[#8f8fa8]" />
           <input
             type="search"
             value={query}
@@ -329,17 +335,21 @@ export function MarketExplorer({
               setPage(0);
             }}
             placeholder={tab === "orders" ? "Filter orders" : "Filter markets"}
-            className="h-6 w-full min-w-0 border-0 bg-transparent text-sm leading-6 text-[#F3F4F8] placeholder:text-[#8f8fa8] outline-none"
+            className="h-6 w-full min-w-[70px] border-0 bg-transparent text-[13px] leading-6 text-[#F3F4F8] placeholder:text-[#8f8fa8] outline-none xl:text-sm"
           />
-          <span className="min-w-[82px] shrink-0 rounded-md bg-[#34344d] px-2.5 py-1 text-center text-xs leading-[1.2] tabular-nums text-[#c4c4d8]">
+          <span className="shrink-0 rounded-md bg-[#34344d] px-2 py-0.5 text-center text-[11px] leading-[1.2] whitespace-nowrap tabular-nums text-[#c4c4d8] xl:px-2.5 xl:py-1 xl:text-xs">
             {(tab === "orders" ? !orders : !overview)
               ? "—"
               : `${totalCount} result${totalCount === 1 ? "" : "s"}`}
           </span>
         </label>
 
-        {/* Centered tabs (Meteora orange active tab) */}
-        <div role="tablist" aria-label="Explore Calder" className="flex flex-wrap items-center justify-center gap-6 lg:justify-self-center">
+        {/* Centered category tabs */}
+        <div
+          role="tablist"
+          aria-label="Explore Calder"
+          className="flex flex-wrap items-center justify-center gap-4 lg:shrink-0 lg:flex-nowrap xl:gap-5"
+        >
           {(
             [
               { id: "all", label: "All markets", count: overview ? markets.length : undefined },
@@ -364,7 +374,7 @@ export function MarketExplorer({
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleTabChange(item.id)}
-                className={`flex min-h-[38px] items-center gap-2 border-0 bg-transparent py-1 text-[15px] transition-colors ${
+                className={`flex min-h-[38px] items-center gap-1.5 whitespace-nowrap border-0 bg-transparent py-1 text-[13.5px] transition-colors xl:gap-2 xl:text-[15px] ${
                   active ? "font-medium text-[#EA6A32]" : "text-[#9c9cb4] hover:text-[#F3F4F8]"
                 }`}
               >
@@ -378,13 +388,14 @@ export function MarketExplorer({
         </div>
 
         {/* Status dropdown + 4-button pagination */}
-        <div className="flex items-center justify-between gap-3 lg:justify-end">
+        <div className="flex shrink-0 items-center justify-between gap-2 lg:justify-end">
           <Select
             ariaLabel="Filter by status"
             value={statusFilter}
             onChange={(nextStatus) => {
               setStatusFilter(nextStatus);
               setPage(0);
+              scrollTableTop();
             }}
             options={
               tab === "orders"
@@ -405,7 +416,7 @@ export function MarketExplorer({
             className="h-[38px] rounded-[9px] border border-[#2b2b42] bg-[#171725] text-[13px] leading-[1.3] text-[#c4c4d8] hover:border-[#3e3e5c] hover:text-[#F3F4F8] focus-visible:border-[#535275]"
           />
 
-          <div className="flex shrink-0 gap-2" aria-label="Pagination">
+          <div className="flex shrink-0 gap-1.5" aria-label="Pagination">
             {[
               { label: "First page", Icon: ChevronsLeft, target: 0, disabled: currentPage === 0 },
               { label: "Previous page", Icon: ChevronLeft, target: currentPage - 1, disabled: currentPage === 0 },
@@ -417,8 +428,11 @@ export function MarketExplorer({
                 type="button"
                 aria-label={label}
                 disabled={disabled}
-                onClick={() => setPage(target)}
-                className="grid h-[38px] w-[50px] place-items-center rounded-[10px] border border-[#2b2b42] bg-[#171725] text-[#d6d6e6] transition-colors hover:border-[#3e3e5c] hover:bg-[#212135] disabled:opacity-32"
+                onClick={() => {
+                  setPage(target);
+                  scrollTableTop();
+                }}
+                className="grid h-[38px] w-[36px] place-items-center rounded-[10px] border border-[#2b2b42] bg-[#171725] text-[#d6d6e6] transition-colors hover:border-[#3e3e5c] hover:bg-[#212135] disabled:opacity-32 xl:w-[38px]"
               >
                 <Icon aria-hidden="true" size={16} />
               </button>
@@ -427,22 +441,25 @@ export function MarketExplorer({
         </div>
       </div>
 
-      {/* Meteora #171725 table card with #0f0f1b header band */}
-      <div className="overflow-x-auto rounded-[16px] border border-[#26263b] bg-[#171725]">
+      {/* Independently scrollable table container with sticky header stretching flush to footer */}
+      <div
+        ref={tableContainerRef}
+        className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-t-[16px] border-x border-t border-[#26263b] bg-[#171725]"
+      >
         {tab === "orders" ? (
-          <table className="w-full min-w-[980px] border-collapse text-left text-xs leading-[1.4]">
-            <thead className="bg-[#121221]">
-              <tr className="border-b border-[#232336] text-[13px] font-medium text-[#8f8fa8]">
-                <th className="px-3 py-3 pl-5 font-medium whitespace-nowrap">Order</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Market</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Side</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Status</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Size</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Collateral</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Price</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">PnL</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Trader</th>
-                <th className="px-3 py-3 pr-5 font-medium whitespace-nowrap">Created</th>
+          <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left text-xs leading-[1.4]">
+            <thead className="sticky top-0 z-20 bg-[#121221]">
+              <tr className="text-[13px] font-medium text-[#8f8fa8]">
+                <th className="sticky top-0 left-0 z-30 border-b border-r border-[#232336] bg-[#121221] px-3 py-3 pl-4 sm:pl-5 font-medium whitespace-nowrap xl:border-r-0">Order</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Market</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Side</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Size</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Collateral</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Price</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">PnL</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Trader</th>
+                <th className="border-b border-[#232336] px-3 py-3 pr-5 font-medium whitespace-nowrap">Created</th>
               </tr>
             </thead>
             <tbody className="[&>tr:last-child>td]:border-b-0">
@@ -457,14 +474,16 @@ export function MarketExplorer({
             </tbody>
           </table>
         ) : (
-          <table className="w-full min-w-[920px] border-collapse text-left text-xs leading-[1.4]">
-            <thead className="bg-[#121221]">
-              <tr className="border-b border-[#232336] text-[13px] font-medium text-[#8f8fa8]">
-                <th className="px-3 py-3 pl-5 font-medium whitespace-nowrap">Market</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Feed</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Trend</th>
-                <th className="px-3 py-3 font-medium whitespace-nowrap">Status</th>
-                <th className="px-3 py-3 text-right font-medium whitespace-nowrap">
+          <table className="w-full min-w-[940px] border-separate border-spacing-0 text-left text-xs leading-[1.4]">
+            <thead className="sticky top-0 z-20 bg-[#121221]">
+              <tr className="text-[13px] font-medium text-[#8f8fa8]">
+                <th className="sticky top-0 left-0 z-30 border-b border-r border-[#232336] bg-[#121221] px-3 py-3 pl-4 sm:pl-5 font-medium whitespace-nowrap xl:border-r-0">
+                  Market
+                </th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Feed</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Trend</th>
+                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("price")}
@@ -474,7 +493,7 @@ export function MarketExplorer({
                     {sortIcon("price")}
                   </button>
                 </th>
-                <th className="px-3 py-3 text-right font-medium whitespace-nowrap">
+                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("liquidity")}
@@ -484,7 +503,7 @@ export function MarketExplorer({
                     {sortIcon("liquidity")}
                   </button>
                 </th>
-                <th className="px-3 py-3 text-right font-medium whitespace-nowrap">
+                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("oi")}
@@ -494,7 +513,7 @@ export function MarketExplorer({
                     {sortIcon("oi")}
                   </button>
                 </th>
-                <th className="px-3 py-3 text-right font-medium whitespace-nowrap">
+                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("fee")}
@@ -504,7 +523,7 @@ export function MarketExplorer({
                     {sortIcon("fee")}
                   </button>
                 </th>
-                <th className="px-3 py-3 pr-5 text-right font-medium whitespace-nowrap" />
+                <th className="sticky top-0 right-0 z-30 border-b border-l border-[#232336] bg-[#121221] px-2.5 py-3 pr-3.5 text-right font-medium whitespace-nowrap sm:px-3 sm:pr-5 xl:border-l-0" />
               </tr>
             </thead>
             <tbody className="[&>tr:last-child>td]:border-b-0">
@@ -515,15 +534,14 @@ export function MarketExplorer({
                     : market.sparkline.length >= 2
                       ? market.sparkline[market.sparkline.length - 1]! >= market.sparkline[0]!
                       : true;
-
                 return (
                   <tr
                     key={market.id}
                     onClick={() => router.push(market.href)}
                     className="group cursor-pointer transition-colors hover:bg-[#1e1e31]"
                   >
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 pl-5 whitespace-nowrap">
-                      <div className="max-w-[340px]">
+                    <td className="sticky left-0 z-10 h-[58px] border-b border-r border-[#232336] bg-[#171725] px-3 py-2.5 pl-4 sm:pl-5 whitespace-nowrap shadow-[6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-[#1e1e31] xl:border-r-0 xl:shadow-none">
+                      <div className="max-w-[145px] sm:max-w-[220px] lg:max-w-[340px]">
                         <div className="truncate text-[13px] font-medium text-[#F3F4F8]">{market.symbol}</div>
                         <div className="truncate text-[11px] text-[#7c7c98]">{market.subtitle}</div>
                       </div>
@@ -577,11 +595,11 @@ export function MarketExplorer({
                       )}
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 pr-5 text-right whitespace-nowrap">
+                    <td className="sticky right-0 z-10 h-[58px] border-b border-l border-[#232336] bg-[#171725] px-2.5 py-2.5 pr-3.5 text-right whitespace-nowrap shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-[#1e1e31] sm:px-3 sm:pr-5 xl:border-l-0 xl:shadow-none">
                       <Link
                         href={market.href}
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex h-8 items-center rounded-lg border border-[#35344e] bg-[#22203a] px-3.5 text-xs font-medium text-[#F3F4F8] transition-colors group-hover:border-[#EA6A32] group-hover:bg-[#EA6A32]/15 group-hover:text-[#EA6A32]"
+                        className="inline-flex h-8 items-center rounded-lg border border-[#35344e] bg-[#22203a] px-3 text-xs font-medium text-[#F3F4F8] transition-colors group-hover:border-[#EA6A32] group-hover:bg-[#EA6A32]/15 group-hover:text-[#EA6A32] sm:px-3.5"
                       >
                         {market.status === "active" ? "Trade" : "View"}
                       </Link>
@@ -600,25 +618,6 @@ export function MarketExplorer({
             </tbody>
           </table>
         )}
-      </div>
-
-      {/* Caption row underneath the table */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#7c7c98] tabular-nums">
-        <span>
-          {totalCount > 0
-            ? `${start + 1}–${Math.min(start + PAGE_SIZE, totalCount)} of ${totalCount} ${
-                tab === "orders" ? "Orders" : "Markets"
-              }`
-            : `0 ${tab === "orders" ? "Orders" : "Markets"}`}
-        </span>
-        <div className="flex flex-wrap items-center gap-4">
-          {stats && (
-            <span>
-              Vault TVL {formatUsd(stats.vaultTvlUsd)} · Free {formatUsd(stats.freeLiquidityUsd)}
-            </span>
-          )}
-          {overview?.updatedAt && <span>Updated {formatRelativeTime(overview.updatedAt)}</span>}
-        </div>
       </div>
     </section>
   );

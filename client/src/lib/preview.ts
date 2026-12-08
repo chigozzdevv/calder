@@ -76,6 +76,9 @@ export function previewPerpOrder(
   if (sizeUsd > collateralUsd * detail.market.maxLeverage) {
     return { ...empty, reason: `Leverage cannot exceed ${detail.market.maxLeverage}x` };
   }
+  if (detail.market.feedNetCapUsd <= 0) {
+    return { ...empty, reason: "Feed risk capacity is unavailable" };
+  }
   const capacityReason =
     sizeUsd > detail.market.availableNotionalUsd + 0.001
       ? detail.market.availableNotionalUsd < 0.1
@@ -91,7 +94,7 @@ export function previewPerpOrder(
   const netBefore = toUsdcUnits(Math.abs(detail.market.netSizeUsd)) * (detail.market.netSizeUsd < 0 ? -1n : 1n);
   const delta = side === "long" ? size : -size;
   const netAfter = netBefore + delta;
-  const feedCap = toUsdcUnits(Math.max(detail.market.feedNetCapUsd, 100_000));
+  const feedCap = toUsdcUnits(detail.market.feedNetCapUsd);
   const skew = skewSpread(basePrice, BigInt(detail.market.maxSkewSpreadBps), netBefore, netAfter, feedCap);
   const entry = openPrice(side, basePrice, conf, skew);
   const quantity = quantityOf(size, entry);
@@ -175,7 +178,9 @@ export function previewEventOrder(
   const invalidReason =
     detail.market.phase !== "listed"
       ? `Market is currently ${detail.market.phase}`
-      : sharesUsd < 0.01
+      : !detail.market.venueTradeable
+        ? "Polymarket isn't quoting this market right now"
+        : sharesUsd < 0.01
         ? "Minimum claim is 0.01 shares"
         : sharesUsd > detail.market.availableSharesUsd + 0.001
           ? detail.market.availableSharesUsd < 0.01

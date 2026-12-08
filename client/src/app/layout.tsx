@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Space_Grotesk } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Footer } from "@/components/footer";
@@ -13,11 +14,11 @@ const inter = localFont({
   weight: "100 900",
 });
 
-const redaction = localFont({
-  src: "./fonts/redaction-italic.woff2",
-  variable: "--font-redaction",
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-space",
   display: "swap",
-  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.className} ${inter.variable} ${redaction.variable} dark`}>
+    <html lang="en" className={`${inter.className} ${inter.variable} ${spaceGrotesk.variable} dark`}>
       <body className="min-h-screen bg-[#0f0f1b] text-[#F3F4F8] antialiased selection:bg-[#EA6A32]/30 selection:text-white">
         <WalletProvider>
           <RouteShell>

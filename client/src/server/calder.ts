@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { AnchorProvider, BN, EventParser } from "@coral-xyz/anchor";
 import type { IdlAccounts } from "@coral-xyz/anchor";
 import type { Calder } from "@calder/bindings";
 import { loadCalderProgram } from "@calder/bindings";
 import {
+  capOf,
   EVENT_LIMITS,
   PRICE_SCALE,
   PROTOCOL,
@@ -39,7 +41,6 @@ import type {
 import {
   CALDER_PROGRAM_ID,
   DEVNET_USDC_MINT,
-  getDemoTraderKeypair,
   getRelayerKeypair,
   getServerConfig,
 } from "./env";
@@ -58,7 +59,10 @@ type AppAccount = IdlAccounts<Calder>["app"];
 type BackingAccount = IdlAccounts<Calder>["backing"];
 type EventMarketAccount = IdlAccounts<Calder>["eventMarket"];
 type FeedAccount = IdlAccounts<Calder>["feed"];
+type VaultAccount = IdlAccounts<Calder>["vault"];
 type PerpMarketAccount = IdlAccounts<Calder>["perpMarket"];
+
+const MARK_FRESH_SECONDS = 120n;
 
 export function derivePda(seed: string, ...parts: Uint8Array[]): PublicKey {
   return PublicKey.findProgramAddressSync([Buffer.from(seed), ...parts], CALDER_PROGRAM_ID)[0];
@@ -166,26 +170,126 @@ function parseEventPhase(phaseObj: Record<string, unknown>): EventMarketDetailRe
   return "void";
 }
 
-function decodeLabelBytes(bytes: number[] | Uint8Array): string {
-  const clean = Buffer.from(bytes).toString("utf8").replace(/\0/g, "").trim();
-  return clean || "event";
+const TOPIC_HASH_LABELS = new Map<string, string>(
+  (
+    [
+      ["crypto", "Crypto"],
+      ["bitcoin", "Crypto"],
+      ["ethereum", "Crypto"],
+      ["solana", "Crypto"],
+      ["macro", "Macro"],
+      ["economy", "Macro"],
+      ["fed", "Macro"],
+      ["politics", "Politics"],
+      ["geopolitics", "Politics"],
+      ["tech", "Tech"],
+      ["ai", "Tech"],
+      ["sports", "Sports"],
+      ["nfl", "Sports"],
+      ["nba", "Sports"],
+      ["epl", "Sports"],
+      ["ucl", "Sports"],
+      ["chess", "Sports"],
+    ] as const
+  ).map(([raw, label]) => [createHash("sha256").update(`calder-event/${raw}`).digest("hex"), label]),
+);
+
+function classifyEventQuestion(question?: string | null): string | null {
+  if (!question) return null;
+  const q = question.toLowerCase();
+  if (/\b(bitcoin|btc|ethereum|eth|solana|sol|satoshi|crypto|token|defi|variational)\b/.test(q)) {
+    return "Crypto";
+  }
+  if (/\b(fed|fomc|interest rate|rate cut|rate hike|bps|inflation|cpi|gdp|recession|bank of england)\b/.test(q)) {
+    return "Macro";
+  }
+  if (/\b(election|presidential|nomination|republican|democrat|iran|russia|eu country|communist party|blockade|trump|vance|le pen|macron|xi jinping)\b/.test(q)) {
+    return "Politics";
+  }
+  if (/\b(spacex|tesla|openai|anthropic|jensen huang|nvidia|ornn|h100|b200|ipo)\b/.test(q)) {
+    return "Tech";
+  }
+  if (/\b(nfl|nba|epl|premier league|champions league|uefa|world chess|fifa|world cup|finals|mvp|championship|sleman|win on \d{4})\b/.test(q)) {
+    return "Sports";
+  }
+  return null;
 }
 
-function decodeGroupLabel(group: Record<string, unknown>): string {
-  if ("tag" in group && Array.isArray(group.tag) && group.tag[0]) {
-    return decodeLabelBytes(group.tag[0] as number[]);
+function readTagBytes(entry: unknown): Buffer | null {
+  if (Array.isArray(entry) || entry instanceof Uint8Array) {
+    return Buffer.from(entry);
   }
-  if ("assetClass" in group && Array.isArray(group.assetClass) && group.assetClass[0]) {
-    const key = Object.keys(group.assetClass[0] as Record<string, unknown>)[0];
-    if (key) return key;
+  if (entry && typeof entry === "object" && "0" in entry) {
+    const inner = (entry as Record<string, unknown>)["0"];
+    if (Array.isArray(inner) || inner instanceof Uint8Array) {
+      return Buffer.from(inner);
+    }
   }
-  return "sports";
+  return null;
+}
+
+function inferEventTopic(
+  group: Record<string, unknown>,
+  tags: unknown[] = [],
+  question?: string | null,
+): string {
+  const fromQuestion = classifyEventQuestion(question);
+  if (fromQuestion) return fromQuestion;
+
+  if ("tag" in group) {
+    const raw = readTagBytes(group.tag);
+    if (raw) {
+      const mapped = TOPIC_HASH_LABELS.get(raw.toString("hex"));
+      if (mapped) return mapped;
+    }
+  }
+  for (const tag of tags) {
+    const raw = readTagBytes(tag);
+    if (raw) {
+      const mapped = TOPIC_HASH_LABELS.get(raw.toString("hex"));
+      if (mapped) return mapped;
+    }
+  }
+  if ("assetClass" in group) {
+    const ac = group.assetClass;
+    const obj = Array.isArray(ac) ? ac[0] : ac && typeof ac === "object" && "0" in ac ? (ac as Record<string, unknown>)["0"] : null;
+    if (obj && typeof obj === "object") {
+      const key = Object.keys(obj as Record<string, unknown>)[0];
+      if (key) return key.charAt(0).toUpperCase() + key.slice(1);
+    }
+  }
+  return "Events";
+}
+
+function formatEventSubtitle(topic: string, endSec: number, active: boolean): string {
+  if (!active) return `${topic} · Settled`;
+  if (endSec > 0) {
+    const ends = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      year: "numeric",
+      timeZone: "America/New_York",
+    }).format(new Date(endSec * 1000));
+    return `${topic} · Ends ${ends}`;
+  }
+  return topic;
 }
 
 function bnToBigInt(value: BN | number | bigint): bigint {
   if (typeof value === "bigint") return value;
   if (typeof value === "number") return BigInt(Math.trunc(value));
   return BigInt(value.toString());
+}
+
+export function vaultValueAt(vault: VaultAccount, nowSec: bigint): bigint {
+  let withdrawMark = bnToBigInt(vault.marks.withdraw);
+  for (const window of vault.marks.windows) {
+    const start = bnToBigInt(window.start);
+    if (start >= nowSec - MARK_FRESH_SECONDS && start <= nowSec) {
+      withdrawMark += bnToBigInt(window.withdrawGap);
+    }
+  }
+  const value = bnToBigInt(vault.lpCapital) + withdrawMark;
+  return value > 0n ? value : 0n;
 }
 
 function usdcToUsd(raw: BN | number | bigint): number {
@@ -239,64 +343,66 @@ async function fetchOverviewUncached(): Promise<OverviewResponse> {
   const primaryFeed = primaryPerp ? feedByKey.get(primaryPerp.account.feed.toBase58()) : feeds[0];
   const primaryFeedHex = primaryFeed ? Buffer.from(primaryFeed.account.pythFeedId).toString("hex") : cfg.pythFeedId;
 
-  const activeEvent = eventMarkets.find((m) => parseEventPhase(m.account.phase as Record<string, unknown>) === "listed");
-
-  const otherEvents = eventMarkets.filter((m) => !activeEvent || !m.publicKey.equals(activeEvent.publicKey));
-
-  const [pythReading, solCandlesRes, polymarketLive, otherEventsRes] = await Promise.allSettled([
+  const [pythReading, solCandlesRes, eventMetaRes] = await Promise.allSettled([
     readLivePythOracle(primaryFeed?.account.exponent ?? -8, primaryFeedHex),
     fetchSolCandles("1h"),
-    activeEvent ? fetchPolymarketSnapshot(activeEvent.account.venueMarket) : Promise.reject(new Error("no active event")),
     Promise.allSettled(
-      otherEvents.map(async (m) => {
+      eventMarkets.map(async (m) => {
         const id = m.publicKey.toBase58();
         try {
           const meta = await fetchPolymarketMeta(m.account.venueMarket);
           let sparkline: number[] = [];
           if (meta.tokenId) {
-            const history = await fetchPolymarketCandles(meta.tokenId, "1h");
-            if (history.source !== "Polymarket live quote" && history.candles.length >= 2) {
-              sparkline = history.candles.slice(-24).map((c) => c.close);
+            try {
+              const history = await fetchPolymarketCandles(meta.tokenId, "1h");
+              if (history.source !== "Polymarket live quote" && history.candles.length >= 2) {
+                sparkline = history.candles.slice(-24).map((c) => c.close);
+              }
+            } catch {
+              sparkline = [];
             }
+          }
+          const yesOutcomePrice = meta.outcomePrices[meta.yesIndex] ?? meta.outcomePrices[0] ?? 0;
+          if (!sparkline.length && yesOutcomePrice > 0) {
+            sparkline = [yesOutcomePrice, yesOutcomePrice];
           }
           return {
             id,
             question: meta.question || null,
+            yesOutcomePrice,
+            endTime: meta.endTime,
             sparkline,
+            supported: meta.supported,
           };
         } catch {
           return {
             id,
             question: await fetchPolymarketQuestion(m.account.venueMarket),
+            yesOutcomePrice: 0,
+            endTime: 0,
             sparkline: [] as number[],
+            supported: true,
           };
         }
       }),
     ),
   ]);
 
-  const otherEventInfo = new Map<string, { question: string | null; sparkline: number[] }>();
-  if (otherEventsRes.status === "fulfilled") {
-    for (const item of otherEventsRes.value) {
+  const eventInfoMap = new Map<
+    string,
+    { question: string | null; yesOutcomePrice: number; endTime: number; sparkline: number[]; supported: boolean }
+  >();
+  if (eventMetaRes.status === "fulfilled") {
+    for (const item of eventMetaRes.value) {
       if (item.status === "fulfilled") {
-        otherEventInfo.set(item.value.id, {
+        eventInfoMap.set(item.value.id, {
           question: item.value.question,
+          yesOutcomePrice: item.value.yesOutcomePrice,
+          endTime: item.value.endTime,
           sparkline: item.value.sparkline,
+          supported: item.value.supported,
         });
       }
-    }
-  }
-
-  let polySpark: number[] = [];
-  if (polymarketLive.status === "fulfilled") {
-    try {
-      const candles = await fetchPolymarketCandles(polymarketLive.value.tokenId);
-      polySpark =
-        candles.source !== "Polymarket live quote" && candles.candles.length >= 2
-          ? candles.candles.slice(-24).map((c) => c.close)
-          : [polymarketLive.value.bid, polymarketLive.value.ask];
-    } catch {
-      polySpark = [polymarketLive.value.bid, polymarketLive.value.ask];
     }
   }
 
@@ -418,18 +524,25 @@ async function fetchOverviewUncached(): Promise<OverviewResponse> {
   for (const { publicKey, account } of eventMarkets) {
     const app = appByKey.get(account.app.toBase58());
     const phase = parseEventPhase(account.phase as Record<string, unknown>);
-    const isPrimary = activeEvent?.publicKey.equals(publicKey) && polymarketLive.status === "fulfilled";
+    const eventInfo = eventInfoMap.get(publicKey.toBase58());
+    if (phase === "listed" && eventInfo && !eventInfo.supported) continue;
     const appFee = app ? Number(app.account.feeBps) : 0;
     const calderFee = Number(calderFeeBps("event", null));
-    const markPrice = isPrimary
-      ? (polymarketLive.value.bid + polymarketLive.value.ask) / 2 || polymarketLive.value.outcomePrices[0] || 0.05
-      : account.resolution
-        ? Number(account.resolution.yesFraction) / Number(PRICE_SCALE)
-        : 0;
-    const eventInfo = otherEventInfo.get(publicKey.toBase58());
-    const question = isPrimary
-      ? polymarketLive.value.question
-      : eventInfo?.question ?? `Polymarket #${account.venueMarket}`;
+    const lastSpark = eventInfo?.sparkline.length ? eventInfo.sparkline[eventInfo.sparkline.length - 1] ?? 0 : 0;
+    const markPrice =
+      phase === "listed"
+        ? eventInfo?.yesOutcomePrice || lastSpark || 0.05
+        : account.resolution
+          ? Number(account.resolution.yesFraction) / Number(PRICE_SCALE)
+          : 0;
+    const question = eventInfo?.question ?? `Event #${account.venueMarket}`;
+    const topic = inferEventTopic(
+      account.group as Record<string, unknown>,
+      account.tags as unknown[],
+      question,
+    );
+    const active = phase === "listed";
+    const endSec = eventInfo?.endTime || Number(account.closesAt);
     const appBacking = app ? u128ToUsd(app.account.ledger.backing) : 0;
     const capLimit =
       appBacking > 0
@@ -440,10 +553,10 @@ async function fetchOverviewUncached(): Promise<OverviewResponse> {
       id: publicKey.toBase58(),
       kind: "event",
       symbol: question,
-      subtitle: `Polymarket #${account.venueMarket} · ${decodeGroupLabel(account.group as Record<string, unknown>)}`,
+      subtitle: formatEventSubtitle(topic, endSec, active),
       appName: app?.account.name ?? "Calder Predictions",
       appAddress: account.app.toBase58(),
-      status: phase === "listed" ? "active" : "settled",
+      status: active ? "active" : "settled",
       markPrice,
       change24hPct: null,
       feeBps: calderFee + appFee,
@@ -456,9 +569,7 @@ async function fetchOverviewUncached(): Promise<OverviewResponse> {
       oracleLabel: "Polymarket",
       scheduleLabel: phase === "listed" ? "Live order book" : "Resolved outcome",
       borrowAprPct: null,
-      bidPrice: isPrimary ? polymarketLive.value.bid : undefined,
-      askPrice: isPrimary ? polymarketLive.value.ask : undefined,
-      sparkline: isPrimary ? polySpark : eventInfo?.sparkline ?? [],
+      sparkline: eventInfo?.sparkline ?? [],
       href: `/trade?market=${publicKey.toBase58()}`,
     });
   }
@@ -466,10 +577,35 @@ async function fetchOverviewUncached(): Promise<OverviewResponse> {
   explorerMarkets.sort((a, b) => {
     if (a.status === "active" && b.status !== "active") return -1;
     if (a.status !== "active" && b.status === "active") return 1;
-    return b.openInterestUsd - a.openInterestUsd;
+    if (a.openInterestUsd !== b.openInterestUsd) return b.openInterestUsd - a.openInterestUsd;
+    if (a.kind !== b.kind) return a.kind === "perp" ? -1 : 1;
+    return 0;
   });
 
-  const demoTrader = getDemoTraderKeypair();
+  // Interleave zero-OI active event markets across topics so Crypto, Macro, Politics, Tech, and Sports lead cleanly together.
+  const activeHead = explorerMarkets.filter((m) => m.status === "active" && (m.openInterestUsd > 0 || m.kind === "perp"));
+  const zeroOiActiveEvents = explorerMarkets.filter((m) => m.status === "active" && m.openInterestUsd === 0 && m.kind === "event");
+  const inactiveTail = explorerMarkets.filter((m) => m.status !== "active");
+
+  const topicOrder = ["Crypto", "Macro", "Politics", "Tech", "Sports", "Events"];
+  const topicQueues = new Map<string, MarketExplorerItem[]>();
+  for (const item of zeroOiActiveEvents) {
+    const topic = item.subtitle.split(" · ")[0] ?? "Events";
+    const bucket = topicQueues.get(topic);
+    if (bucket) bucket.push(item);
+    else topicQueues.set(topic, [item]);
+  }
+  const interleavedEvents: MarketExplorerItem[] = [];
+  const allQueueKeys = [...topicOrder.filter((t) => topicQueues.has(t)), ...[...topicQueues.keys()].filter((t) => !topicOrder.includes(t))];
+  while (interleavedEvents.length < zeroOiActiveEvents.length) {
+    for (const key of allQueueKeys) {
+      const next = topicQueues.get(key)?.shift();
+      if (next) interleavedEvents.push(next);
+    }
+  }
+
+  explorerMarkets.splice(0, explorerMarkets.length, ...activeHead, ...interleavedEvents, ...inactiveTail);
+
   void protocolState;
 
   return {
@@ -504,8 +640,6 @@ async function fetchOverviewUncached(): Promise<OverviewResponse> {
     },
     markets: explorerMarkets,
     apps: appItems,
-    demoWalletPubkey: demoTrader ? demoTrader.publicKey.toBase58() : null,
-    demoEnabled: cfg.demoEnabled,
   };
 }
 
@@ -558,9 +692,10 @@ async function fetchPerpMarketDetailUncached(
 
   const longSizeUsd = usdcToUsd(perpEntry.account.longs.size);
   const shortSizeUsd = usdcToUsd(perpEntry.account.shorts.size);
-  const netSizeUsd = longSizeUsd - shortSizeUsd;
+  const netSizeUsd = usdcToUsd(feed.longSize) - usdcToUsd(feed.shortSize);
   const lpCapitalBig = bnToBigInt(vaultState.lpCapital);
-  const feedNetCapUsd = (Number(lpCapitalBig) / Number(USDC)) * (Number(feed.feedNetCapBps) / 10_000);
+  const vaultValue = vaultValueAt(vaultState, BigInt(Math.floor(Date.now() / 1000)));
+  const feedNetCapUsd = usdcToUsd(capOf(vaultValue, bnToBigInt(feed.feedNetCapBps)));
 
   const reservesBig = bnToBigInt(vaultState.positionsWorstCase) +
     (bnToBigInt(sharedReserve.amount) > bnToBigInt(sharedReserve.lock)
@@ -769,7 +904,11 @@ async function fetchEventMarketDetailUncached(marketAddressStr?: string | null):
       availableSharesUsd,
       lpAllocationUsd: usdcToUsd(eventEntry.account.capacity.lpAllocation),
       backingUsedUsd: usdcToUsd(eventEntry.account.capacity.backingUsed),
-      groupLabel: decodeGroupLabel(eventEntry.account.group as Record<string, unknown>),
+      groupLabel: inferEventTopic(
+        eventEntry.account.group as Record<string, unknown>,
+        eventEntry.account.tags as unknown[],
+        polyMeta?.question,
+      ),
       yesPrice: polySnap?.outcomePrices[polySnap.yesIndex] ?? mid,
       noPrice: polySnap?.outcomePrices[1 - (polySnap?.yesIndex ?? 0)] ?? 1 - mid,
       bidPrice,
@@ -777,6 +916,7 @@ async function fetchEventMarketDetailUncached(marketAddressStr?: string | null):
       bidDepthUsd: polySnap?.bidDepthUsd ?? 0,
       askDepthUsd: polySnap?.askDepthUsd ?? 0,
       bookReadAt: polySnap?.readAt ?? Math.floor(Date.now() / 1000),
+      venueTradeable: Boolean(polyMeta?.open && polyMeta.supported && polySnap),
       outcomePrices: polySnap?.outcomePrices ?? [mid, 1 - mid],
       resolutionYesFraction: resolvedYes,
     },
@@ -860,10 +1000,16 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
 
   const appByKey = new Map(apps.map((a) => [a.publicKey.toBase58(), a.account]));
   const eventByKey = new Map(eventMarkets.map((e) => [e.publicKey.toBase58(), e.account]));
-  const primaryFeed = feeds[0];
-  const liveOracle = primaryFeed
-    ? await readLivePythOracle(primaryFeed.account.exponent, Buffer.from(primaryFeed.account.pythFeedId).toString("hex"))
-    : null;
+  const positionFeedAddresses = new Set(positions.map(({ account }) => account.feed.toBase58()));
+  const positionOracleEntries = await Promise.all(
+    feeds
+      .filter(({ publicKey }) => positionFeedAddresses.has(publicKey.toBase58()))
+      .map(async ({ publicKey, account }) => [
+        publicKey.toBase58(),
+        await readLivePythOracle(account.exponent, Buffer.from(account.pythFeedId).toString("hex")),
+      ] as const),
+  );
+  const liveOracleByFeed = new Map(positionOracleEntries);
 
   const nowSec = BigInt(Math.floor(Date.now() / 1000));
   const lpCapitalBig = bnToBigInt(vaultState.lpCapital);
@@ -914,8 +1060,13 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
     })
     .filter((item) => item.balance > 0);
 
-  const markPriceUsd = liveOracle?.price && liveOracle.price > 0 ? liveOracle.price : 0;
-  const markPriceScaled = BigInt(Math.round(markPriceUsd * Number(PRICE_SCALE)));
+  const positionTxSignatures = await Promise.all(
+    positions.map(async ({ publicKey }) => {
+      const signatures = await connection.getSignaturesForAddress(publicKey, { limit: 1 }).catch(() => []);
+      return [publicKey.toBase58(), signatures[0]?.signature ?? null] as const;
+    }),
+  );
+  const positionTxByAddress = new Map(positionTxSignatures);
 
   const mappedPositions: PositionItem[] = positions.map(({ publicKey, account }) => {
     const side: "long" | "short" = "long" in (account.side as Record<string, unknown>) ? "long" : "short";
@@ -926,10 +1077,13 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
     const entryPrice = bnToBigInt(account.entryPrice);
     const storedIndex = bnToBigInt(account.storedIndex);
     const borrowOwed = borrowFeesOwed(reserve, rolledIndex, storedIndex);
-    const exitPrice = markPriceScaled > 0n ? markPriceScaled : entryPrice;
+    const feedAcc = feeds.find((f) => f.publicKey.equals(account.feed))?.account;
+    const priceScale = 10 ** -(feedAcc?.exponent ?? -8);
+    const markPriceUsd = liveOracleByFeed.get(account.feed.toBase58())?.price ?? 0;
+    const markPriceMantissa = markPriceUsd > 0 ? BigInt(Math.round(markPriceUsd * priceScale)) : 0n;
+    const exitPrice = markPriceMantissa > 0n ? markPriceMantissa : entryPrice;
     const unrealized = pnl(side, quantity, entryPrice, exitPrice, reserve);
     const eq = equity(collateral, unrealized, borrowOwed);
-    const feedAcc = feeds.find((f) => f.publicKey.equals(account.feed))?.account;
     const tier = feedAcc ? parseTier(feedAcc.tier as Record<string, unknown>) : 1;
     const liq = liquidationPrice(
       side,
@@ -952,30 +1106,42 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
       sizeUsd: Number(size) / Number(USDC),
       collateralUsd: Number(collateral) / Number(USDC),
       reserveUsd: Number(reserve) / Number(USDC),
-      entryPrice: Number(entryPrice) / Number(PRICE_SCALE),
-      markPrice: markPriceUsd || Number(entryPrice) / Number(PRICE_SCALE),
-      capPrice: Number(bnToBigInt(account.capPrice)) / Number(PRICE_SCALE),
-      liquidationPrice: Number(liq) / Number(PRICE_SCALE),
+      entryPrice: Number(entryPrice) / priceScale,
+      markPrice: markPriceUsd || Number(entryPrice) / priceScale,
+      capPrice: Number(bnToBigInt(account.capPrice)) / priceScale,
+      liquidationPrice: Number(liq) / priceScale,
       unrealizedPnlUsd: Number(unrealized) / Number(USDC),
       borrowOwedUsd: Number(borrowOwed) / Number(USDC),
       equityUsd: Number(eq) / Number(USDC),
       openedAt: Number(account.openedAt),
+      txSignature: positionTxByAddress.get(publicKey.toBase58()) ?? null,
       autoRenew: account.autoRenew,
       maxMoveBps: Number(account.maxMoveBps),
     };
   });
 
+  const heldMarkets = new Set(claims.map(({ account }) => account.market.toBase58()));
   const activeVenuePrices = new Map<string, number>();
-  for (const m of eventMarkets) {
-    if (parseEventPhase(m.account.phase as Record<string, unknown>) === "listed") {
-      try {
-        const snap = await fetchPolymarketSnapshot(m.account.venueMarket);
-        activeVenuePrices.set(m.publicKey.toBase58(), snap.bid || snap.outcomePrices[snap.yesIndex] || 0.5);
-      } catch {
-        // Ignore transient CLOB failure in portfolio view.
-      }
-    }
-  }
+  await Promise.all(
+    eventMarkets
+      .filter((m) => heldMarkets.has(m.publicKey.toBase58()) && parseEventPhase(m.account.phase as Record<string, unknown>) === "listed")
+      .map(async (m) => {
+        try {
+          const snap = await fetchPolymarketSnapshot(m.account.venueMarket);
+          activeVenuePrices.set(m.publicKey.toBase58(), snap.bid || snap.outcomePrices[snap.yesIndex] || 0.5);
+        } catch {
+          // Claims fall back to 0.5 when the venue quote is unavailable.
+        }
+      }),
+  );
+  const claimQuestions = new Map<string, string>();
+  await Promise.all(
+    [...heldMarkets].map(async (key) => {
+      const venueMarket = eventByKey.get(key)?.venueMarket;
+      const question = venueMarket ? await fetchPolymarketQuestion(venueMarket) : null;
+      if (question) claimQuestions.set(key, question);
+    }),
+  );
 
   const mappedClaims: ClaimItem[] = claims.map(({ publicKey, account }) => {
     const marketAcc = eventByKey.get(account.market.toBase58());
@@ -987,7 +1153,7 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
     let redeemable = false;
     let payoutUsd = 0;
 
-    if (marketAcc?.resolution) {
+    if (phase === "settled" && marketAcc?.resolution) {
       yesFraction = Number(marketAcc.resolution.yesFraction) / Number(PRICE_SCALE);
       redeemable = true;
       const frac = outcome === "yes" ? yesFraction : 1 - yesFraction;
@@ -1005,7 +1171,7 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
       appName: appByKey.get(account.app.toBase58())?.name ?? "Calder Predictions",
       market: account.market.toBase58(),
       venueMarket: marketAcc?.venueMarket ?? "",
-      question: marketAcc ? `Polymarket #${marketAcc.venueMarket}` : "Prediction Claim",
+      question: claimQuestions.get(account.market.toBase58()) ?? (marketAcc ? `Polymarket #${marketAcc.venueMarket}` : "Prediction Claim"),
       phase,
       nonce: account.nonce.toString(),
       outcome,
@@ -1039,12 +1205,31 @@ export async function getPortfolioData(ownerStr?: string | null): Promise<Portfo
       };
     });
 
-  const recentActivity: ActivityItem[] = signatures.map((sig) => ({
-    signature: sig.signature,
-    slot: sig.slot,
-    blockTime: sig.blockTime ?? null,
-    status: sig.err ? "failed" : "confirmed",
-  }));
+  const activityCandidates = await Promise.all(
+    signatures.map(async (sig): Promise<ActivityItem | null> => {
+      const transaction = await connection
+        .getTransaction(sig.signature, {
+          commitment: "confirmed",
+          maxSupportedTransactionVersion: 0,
+        })
+        .catch(() => null);
+      if (!transaction) return null;
+
+      const message = transaction.transaction.message;
+      const staticKeys = message.staticAccountKeys;
+      const loaded = transaction.meta?.loadedAddresses;
+      const accountKeys = [...staticKeys, ...(loaded?.writable ?? []), ...(loaded?.readonly ?? [])];
+      if (!accountKeys.some((key) => key.equals(CALDER_PROGRAM_ID))) return null;
+
+      return {
+        signature: sig.signature,
+        slot: sig.slot,
+        blockTime: sig.blockTime ?? null,
+        status: sig.err ? "failed" : "confirmed",
+      };
+    }),
+  );
+  const recentActivity = activityCandidates.filter((item): item is ActivityItem => item !== null);
 
   void getAssociatedTokenAddressSync;
 

@@ -103,6 +103,8 @@ export interface PolymarketMetaSnapshot {
   endTime: number;
   closed: boolean;
   open: boolean;
+  // The Calder relayer only quotes Polymarket v1 markets.
+  supported: boolean;
   outcomePrices: number[];
 }
 
@@ -152,6 +154,7 @@ export async function fetchPolymarketMeta(marketId: string): Promise<PolymarketM
     endTime: Math.floor(Date.parse(String(meta.endDate ?? "")) / 1000) || 0,
     closed: meta.closed === true,
     open: meta.closed === false && meta.enableOrderBook === true && meta.acceptingOrders === true,
+    supported: meta.version === "v1",
     outcomePrices,
   };
 }

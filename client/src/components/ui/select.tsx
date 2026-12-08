@@ -54,7 +54,7 @@ export function Select({
   const selected = options.find((opt) => opt.value === value) ?? options[0];
 
   return (
-    <div ref={rootRef} className={`relative min-w-0 ${wrapperClassName}`}>
+    <div ref={rootRef} className={`relative ${wrapperClassName || "shrink-0"}`}>
       <button
         type="button"
         aria-label={ariaLabel}
@@ -62,7 +62,7 @@ export function Select({
         aria-expanded={open}
         disabled={options.length === 0}
         onClick={() => setOpen((prev) => !prev)}
-        className={`inline-flex cursor-pointer items-center justify-between gap-2 whitespace-nowrap py-2 pl-3 pr-2.5 text-left outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+        className={`inline-flex w-full max-w-full cursor-pointer items-center justify-between gap-2 whitespace-nowrap py-2 pl-3 pr-2.5 text-left outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
       >
         <span className="truncate">{selected?.label ?? placeholder}</span>
         <ChevronDown
@@ -77,7 +77,7 @@ export function Select({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute left-0 z-50 mt-1.5 min-w-full overflow-hidden rounded-[9px] border border-[#2d2d45] bg-[#171725] py-1 shadow-[0_14px_32px_rgba(0,0,0,0.52)] ${menuClassName}`}
+          className={`absolute left-0 z-50 mt-1.5 w-max min-w-full overflow-hidden rounded-[9px] border border-[#2d2d45] bg-[#171725] py-1 shadow-[0_14px_32px_rgba(0,0,0,0.52)] ${menuClassName}`}
         >
           {options.map((opt) => {
             const active = opt.value === value;

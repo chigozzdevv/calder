@@ -5,6 +5,7 @@ import type { EventMarketDetailResponse, PerpMarketDetailResponse } from "@/lib/
 import { previewEventOrder, previewPerpOrder } from "@/lib/preview";
 import { formatPercent, formatPrice, formatUsd } from "@/lib/format";
 import { useWallet } from "@/components/wallet-provider";
+import { FundingNotice } from "@/components/funding-notice";
 
 interface OrderTicketProps {
   mode: "perp" | "event";
@@ -21,7 +22,7 @@ export function OrderTicket({
   onTradeSuccess,
   onPreviewLinesChange,
 }: OrderTicketProps) {
-  const { walletAddress, walletKind, portfolio, setModalOpen, executePreparedTx, pushToast } = useWallet();
+  const { walletAddress, portfolio, setModalOpen, executePreparedTx, pushToast } = useWallet();
 
   const [perpSide, setPerpSide] = useState<"long" | "short">("long");
   const [marginInput, setMarginInput] = useState("10");
@@ -137,7 +138,6 @@ export function OrderTicket({
               sizeUsd: computedSizeUsd,
               slippageBps: perpSlippageBps,
               autoRenew,
-              executeDemo: walletKind === "demo",
             }),
           }),
         );
@@ -153,12 +153,11 @@ export function OrderTicket({
               outcome: eventOutcome,
               sharesUsd: sharesNum,
               slippageBps: eventSlippageBps,
-              executeDemo: walletKind === "demo",
             }),
           }),
         );
       }
-      await onTradeSuccess();
+      void onTradeSuccess();
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Could not submit order";
       setTicketError(msg);
@@ -172,13 +171,16 @@ export function OrderTicket({
     const maxLev = perpDetail.market.maxLeverage;
     const baseAsset = perpDetail.market.symbol.replace(/\s*\/.*$|\s+Perp$/i, "");
     const positionQty = perpPreview.entryPrice > 0 ? perpPreview.sizeUsd / perpPreview.entryPrice : 0;
+    // Margin plus the open fee on margin × leverage has to fit in the wallet.
+    const feeFactor = 1 + (leverage * (perpDetail.market.calderFeeBps + perpDetail.market.appFeeBps)) / 10_000;
+    const spendable = portfolio ? portfolio.usdcBalance / feeFactor : 0;
     const marginPresets =
-      walletAddress && portfolio && portfolio.usdcBalance >= 10
+      walletAddress && portfolio && spendable >= 10
         ? [
-            { label: "25%", val: Math.max(10, Math.floor(portfolio.usdcBalance * 0.25)) },
-            { label: "50%", val: Math.max(10, Math.floor(portfolio.usdcBalance * 0.5)) },
-            { label: "75%", val: Math.max(10, Math.floor(portfolio.usdcBalance * 0.75)) },
-            { label: "Max", val: Math.floor(portfolio.usdcBalance) },
+            { label: "25%", val: Math.max(10, Math.floor(spendable * 0.25)) },
+            { label: "50%", val: Math.max(10, Math.floor(spendable * 0.5)) },
+            { label: "75%", val: Math.max(10, Math.floor(spendable * 0.75)) },
+            { label: "Max", val: Math.floor(spendable) },
           ]
         : [
             { label: "$10", val: 10 },
@@ -187,6 +189,13 @@ export function OrderTicket({
             { label: "$100", val: 100 },
           ];
     const levPresets = [...new Set([1, 2, 5, maxLev])].filter((x) => x <= maxLev);
+    const block = !walletAddress
+      ? null
+      : !perpPreview.valid
+        ? perpPreview.reason ?? "Order cannot be filled right now"
+        : portfolio && perpPreview.totalPayUsd > portfolio.usdcBalance
+          ? `Insufficient USDC (${formatUsd(portfolio.usdcBalance)} available)`
+          : null;
 
     return (
       <div className="flex flex-col gap-3 bg-[#0f0f1b] p-3.5">
@@ -212,7 +221,7 @@ export function OrderTicket({
           </button>
         </div>
 
-        {/* Margin Input (PNLX single-input style) */}
+        {/* Margin input */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px]">
             <label htmlFor="ticket-margin" className="text-[#8A97AA]">
@@ -328,7 +337,7 @@ export function OrderTicket({
         {/* Primary CTA */}
         <button
           type="button"
-          disabled={submitting}
+          disabled={submitting || Boolean(block)}
           onClick={() => void handleSubmit()}
           className={`h-10 w-full rounded-lg text-xs font-semibold transition-colors disabled:opacity-45 ${
             !walletAddress
@@ -341,15 +350,16 @@ export function OrderTicket({
           {submitting
             ? "Submitting…"
             : !walletAddress
-              ? "Connect Wallet"
+              ? "Connect wallet"
               : `${perpSide === "long" ? "Buy / Long" : "Sell / Short"} ${baseAsset}`}
         </button>
 
-        {ticketError && (
+        {(ticketError ?? block) && (
           <p className="text-[11px] text-[#EF5350]" role="alert">
-            {ticketError}
+            {ticketError ?? block}
           </p>
         )}
+        <FundingNotice />
 
         {/* Order Preview (derived automatically from Margin × Leverage) */}
         <dl className="divide-y divide-[#232336] rounded-lg border border-[#252538] bg-[#171725] px-3 text-[11px] tabular-nums">
@@ -384,6 +394,13 @@ export function OrderTicket({
   }
 
   if (mode === "event" && eventDetail && eventPreview) {
+    const block = !walletAddress
+      ? null
+      : !eventPreview.valid
+        ? eventPreview.reason ?? "Order cannot be filled right now"
+        : portfolio && eventPreview.totalCostUsd > portfolio.usdcBalance
+          ? `Insufficient USDC (${formatUsd(portfolio.usdcBalance)} available)`
+          : null;
     const sharePresets = ["5", "10", "25", "100"];
 
     return (
@@ -472,7 +489,7 @@ export function OrderTicket({
         {/* Primary CTA */}
         <button
           type="button"
-          disabled={submitting}
+          disabled={submitting || Boolean(block)}
           onClick={() => void handleSubmit()}
           className={`h-10 w-full rounded-lg text-xs font-semibold transition-colors disabled:opacity-45 ${
             !walletAddress
@@ -485,15 +502,16 @@ export function OrderTicket({
           {submitting
             ? "Submitting…"
             : !walletAddress
-              ? "Connect Wallet"
+              ? "Connect wallet"
               : `Buy ${eventOutcome.toUpperCase()} (${formatUsd(eventPreview.totalCostUsd)})`}
         </button>
 
-        {ticketError && (
+        {(ticketError ?? block) && (
           <p className="text-[11px] text-[#EF5350]" role="alert">
-            {ticketError}
+            {ticketError ?? block}
           </p>
         )}
+        <FundingNotice />
 
         {/* Order Preview */}
         <dl className="divide-y divide-[#232336] rounded-lg border border-[#252538] bg-[#171725] px-3 text-[11px] tabular-nums">

@@ -192,7 +192,7 @@ export function PriceChart({
     };
   }, [indicatorMenuOpen]);
 
-  // Build chart instance once per mode; volume sits inside pane 0 like PNLX so candles keep full height
+  // Build chart instance once per mode; volume sits inside pane 0 so candles keep full height
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -643,10 +643,10 @@ export function PriceChart({
       className={
         fullscreen
           ? "fixed inset-0 z-50 flex flex-col bg-[#0f0f1b]"
-          : "flex flex-col bg-[#0f0f1b]"
+          : "flex flex-1 flex-col bg-[#0f0f1b]"
       }
     >
-      {/* PNLX-style Chart Toolbar */}
+      {/* Chart toolbar */}
       <div className="flex h-10 items-center justify-between border-b border-white/[0.07] px-3.5">
         <div className="flex items-center gap-0.5">
           {onIntervalChange ? (
@@ -780,7 +780,7 @@ export function PriceChart({
         )}
         <div
           ref={containerRef}
-          className={`w-full ${fullscreen ? "flex-1 min-h-[420px]" : "h-[460px] lg:h-[520px]"}`}
+          className={`w-full flex-1 ${fullscreen ? "min-h-[420px]" : "min-h-[440px] lg:min-h-[480px]"}`}
         />
       </div>
     </div>

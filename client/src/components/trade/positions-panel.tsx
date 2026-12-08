@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import {
   explorerTxUrl,
+  explorerAddressUrl,
   formatDateTime,
   formatPrice,
   formatRelativeTime,
@@ -13,7 +14,7 @@ import {
 import { useWallet } from "@/components/wallet-provider";
 
 export function PositionsPanel({ onActionComplete }: { onActionComplete: () => Promise<void> }) {
-  const { overview, portfolio, walletAddress, walletKind, executePreparedTx, pushToast, setModalOpen } = useWallet();
+  const { overview, portfolio, walletAddress, executePreparedTx, pushToast, setModalOpen } = useWallet();
   const [tab, setTab] = useState<"positions" | "claims" | "activity">("positions");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -29,7 +30,6 @@ export function PositionsPanel({ onActionComplete }: { onActionComplete: () => P
             action: "close",
             owner: walletAddress,
             position: positionAddress,
-            executeDemo: walletKind === "demo",
           }),
         }),
       );
@@ -57,7 +57,6 @@ export function PositionsPanel({ onActionComplete }: { onActionComplete: () => P
             action: "redeem",
             owner: walletAddress,
             claim: claimAddress,
-            executeDemo: walletKind === "demo",
           }),
         }),
       );
@@ -116,10 +115,13 @@ export function PositionsPanel({ onActionComplete }: { onActionComplete: () => P
           </button>{" "}
           to see {tab}.
         </div>
+      ) : !portfolio ? (
+        <div className="px-4 py-10 text-center text-xs text-[#637082]">Loading {tab}…</div>
       ) : tab === "positions" ? (
-        positions.length === 0 ? (
-          <div className="px-4 py-10 text-center text-xs text-[#637082]">No open positions.</div>
-        ) : (
+        <>
+          {positions.length === 0 ? (
+            <div className="px-4 py-10 text-center text-xs text-[#637082]">No open positions.</div>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[740px] text-left text-xs tabular-nums">
               <thead>
@@ -145,7 +147,18 @@ export function PositionsPanel({ onActionComplete }: { onActionComplete: () => P
                         {pos.side}
                       </span>
                       <span className="font-medium text-[#F3F5F8]">{formatUsd(pos.sizeUsd)}</span>
-                      <div className="text-[10px] text-[#637082]">{shortenAddress(pos.address, 5, 5)}</div>
+                      <a
+                        href={pos.txSignature
+                          ? explorerTxUrl(pos.txSignature, overview?.network)
+                          : explorerAddressUrl(pos.address, overview?.network)}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={pos.txSignature ? "View position transaction on Explorer" : "View position account on Explorer"}
+                        className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-[#637082] transition-colors hover:text-[#F3F5F8]"
+                      >
+                        <span>{pos.txSignature ? shortenAddress(pos.txSignature, 5, 5) : shortenAddress(pos.address, 5, 5)}</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                     </td>
                     <td className="px-4 py-3 text-right text-[#F3F5F8]">{formatUsd(pos.collateralUsd)}</td>
                     <td className="px-4 py-3 text-right text-[#F3F5F8]">
@@ -179,7 +192,8 @@ export function PositionsPanel({ onActionComplete }: { onActionComplete: () => P
               </tbody>
             </table>
           </div>
-        )
+          )}
+        </>
       ) : tab === "claims" ? (
         claims.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-[#637082]">No bound prediction claims.</div>
@@ -220,12 +234,20 @@ export function PositionsPanel({ onActionComplete }: { onActionComplete: () => P
                           type="button"
                           disabled={busyId === claim.address}
                           onClick={() => void handleRedeemClaim(claim.address)}
-                          className="rounded bg-[#26A69A] px-2.5 py-1 text-[11px] font-semibold text-[#051513] hover:bg-[#31B8AC] disabled:opacity-50"
+                          className={`rounded px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50 ${
+                            claim.payoutUsd > 0
+                              ? "bg-[#26A69A] text-[#051513] hover:bg-[#31B8AC]"
+                              : "border border-white/15 text-[#D8E0EB] hover:bg-white/[0.06]"
+                          }`}
                         >
-                          {busyId === claim.address ? "Redeeming…" : `Redeem ${formatUsd(claim.payoutUsd)}`}
+                          {busyId === claim.address
+                            ? "Submitting…"
+                            : claim.payoutUsd > 0
+                              ? `Redeem ${formatUsd(claim.payoutUsd)}`
+                              : "Close"}
                         </button>
                       ) : (
-                        <span className="text-[11px] text-[#637082]">Open</span>
+                        <span className="text-[11px] text-[#637082]">Awaiting result</span>
                       )}
                     </td>
                   </tr>

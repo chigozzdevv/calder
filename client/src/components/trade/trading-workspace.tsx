@@ -17,12 +17,12 @@ type RightRailTab = "trade" | "book" | "depth";
 export function TradingWorkspace() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { overview, prefetchedPerp, prefetchedEvent, refreshData } = useWallet();
+  const { overview, prefetchedPerp, prefetchedEvent } = useWallet();
 
   const urlMarketId = searchParams.get("market");
   const markets = overview?.markets ?? [];
-  const defaultPerpId = prefetchedPerp?.market.address ?? "";
-  const selectedMarketId = urlMarketId || markets[0]?.id || defaultPerpId;
+  const defaultPerpId = prefetchedPerp?.market.address || markets.find((m) => m.kind === "perp")?.id || "";
+  const selectedMarketId = urlMarketId || defaultPerpId || markets[0]?.id || "";
   const selectedMeta = markets.find((m) => m.id === selectedMarketId);
 
   const [interval, setInterval] = useState<CandleInterval>("1h");
@@ -34,6 +34,7 @@ export function TradingWorkspace() {
   const [perpDetail, setPerpDetail] = useState<PerpMarketDetailResponse | null>(null);
   const [eventDetail, setEventDetail] = useState<EventMarketDetailResponse | null>(null);
   const [loadingMarket, setLoadingMarket] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [overlayLines, setOverlayLines] = useState<Array<{ title: string; price: number; color: string }>>([]);
 
   const resolvedMode: "perp" | "event" =
@@ -62,21 +63,24 @@ export function TradingWorkspace() {
     async (marketId: string, kind: "perp" | "event", tf: CandleInterval, silent = false) => {
       if (!silent) setLoadingMarket(true);
       try {
-        if (kind === "perp") {
-          const query = marketId ? `market=${encodeURIComponent(marketId)}&interval=${tf}` : `interval=${tf}`;
-          const res = await fetch(`/api/markets/perp?${query}`, { cache: "no-store" });
-          if (res.ok) {
-            setPerpDetail((await res.json()) as PerpMarketDetailResponse);
-            setEventDetail(null);
-          }
-        } else {
-          const query = marketId ? `?market=${encodeURIComponent(marketId)}` : "";
-          const res = await fetch(`/api/markets/event${query}`, { cache: "no-store" });
-          if (res.ok) {
-            setEventDetail((await res.json()) as EventMarketDetailResponse);
-            setPerpDetail(null);
-          }
+        const res =
+          kind === "perp"
+            ? await fetch(`/api/markets/perp?${marketId ? `market=${encodeURIComponent(marketId)}&` : ""}interval=${tf}`, { cache: "no-store" })
+            : await fetch(`/api/markets/event${marketId ? `?market=${encodeURIComponent(marketId)}` : ""}`, { cache: "no-store" });
+        if (!res.ok) {
+          setDetailError(res.status === 404 ? "Market not found." : "Market data is unavailable. Retrying…");
+          return;
         }
+        setDetailError(null);
+        if (kind === "perp") {
+          setPerpDetail((await res.json()) as PerpMarketDetailResponse);
+          setEventDetail(null);
+        } else {
+          setEventDetail((await res.json()) as EventMarketDetailResponse);
+          setPerpDetail(null);
+        }
+      } catch {
+        setDetailError("Market data is unavailable. Retrying…");
       } finally {
         if (!silent) setLoadingMarket(false);
       }
@@ -84,27 +88,21 @@ export function TradingWorkspace() {
     [],
   );
 
+  const loadedKey = useRef<string | null>(null);
   useEffect(() => {
-    const id =
-      resolvedMode === "perp"
-        ? activePerp?.market.address ?? selectedMarketId
-        : activeEvent?.market.address ?? selectedMarketId;
+    const key = `${resolvedMode}:${selectedMarketId}:${interval}`;
     const missing = resolvedMode === "perp" ? !activePerp : !activeEvent;
-    if (missing || interval !== "1h") {
-      void loadMarketDetail(id, resolvedMode, interval);
-    }
+    if (loadedKey.current === key && !missing) return;
+    loadedKey.current = key;
+    void loadMarketDetail(selectedMarketId, resolvedMode, interval);
   }, [activeEvent, activePerp, interval, loadMarketDetail, resolvedMode, selectedMarketId]);
 
   const handleSelectMarket = useCallback(
     (marketId: string) => {
-      const target = markets.find((m) => m.id === marketId);
       setRulesExpanded(false);
       router.replace(`/trade?market=${encodeURIComponent(marketId)}`, { scroll: false });
-      if (target) {
-        void loadMarketDetail(marketId, target.kind, interval);
-      }
     },
-    [interval, loadMarketDetail, markets, router],
+    [router],
   );
 
   const handleIntervalChange = useCallback((nextTf: CandleInterval) => {
@@ -129,18 +127,18 @@ export function TradingWorkspace() {
     return () => ro.disconnect();
   }, [activeEvent?.market.address, activeEvent?.market.rules, resolvedMode, rulesExpanded]);
 
-  // 3s silent background tick when page is visible so Order Book, Depth & Mark update live
+  // Refresh the book, depth and mark every 3 s while the page is visible.
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      void loadMarketDetail(selectedMarketId, resolvedMode, "1h", true);
+      if (document.visibilityState === "hidden") return;
+      void loadMarketDetail(selectedMarketId, resolvedMode, interval, true);
     }, 3_000);
     return () => window.clearInterval(id);
-  }, [loadMarketDetail, resolvedMode, selectedMarketId]);
+  }, [interval, loadMarketDetail, resolvedMode, selectedMarketId]);
 
   const handleAfterTrade = useCallback(async () => {
-    await Promise.all([refreshData(), loadMarketDetail(selectedMarketId, resolvedMode, interval)]);
-  }, [interval, loadMarketDetail, refreshData, resolvedMode, selectedMarketId]);
+    await loadMarketDetail(selectedMarketId, resolvedMode, interval, true);
+  }, [interval, loadMarketDetail, resolvedMode, selectedMarketId]);
 
   const initialCandles = resolvedMode === "perp" ? activePerp?.candles : activeEvent?.candles;
   const initialSource = resolvedMode === "perp" ? activePerp?.candleSource : activeEvent?.candleSource;
@@ -161,7 +159,7 @@ export function TradingWorkspace() {
 
   return (
     <div className="min-h-[calc(100vh-5.75rem)] w-full bg-[#0f0f1b] tabular-nums">
-      {/* Keep chart + right rail side-by-side down to 768px; dock OrderBook in middle on xl+ like Phoenix */}
+      {/* Keep chart + right rail side-by-side down to 768px; dock OrderBook in middle on xl+ */}
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_324px] md:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_336px]">
         {/* Left top: Market Header spanning Chart + (xl+) Middle Order Book */}
         <section className="flex min-w-0 flex-col border-b border-[#232336] md:col-start-1 md:row-start-1">
@@ -174,7 +172,7 @@ export function TradingWorkspace() {
           />
 
           <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_264px]">
-            <div className="min-w-0">
+            <div className="flex min-w-0 flex-col">
               <PriceChart
                 marketKey={effectiveMarketId}
                 mode={resolvedMode}
@@ -247,7 +245,7 @@ export function TradingWorkspace() {
                 <OrderBookPanel orderBook={orderBook} mode={resolvedMode} view={desktopBookView} />
               ) : (
                 <div className="flex flex-1 items-center justify-center text-xs text-[#637082]">
-                  {loadingMarket ? "Loading book…" : "Loading…"}
+                  {detailError ?? (loadingMarket ? "Loading book…" : "Loading…")}
                 </div>
               )}
             </div>
@@ -281,13 +279,17 @@ export function TradingWorkspace() {
             </div>
 
             <div className={railTab === "trade" ? "block" : "hidden xl:block"}>
-              <OrderTicket
-                mode={resolvedMode}
-                perpDetail={activePerp}
-                eventDetail={activeEvent}
-                onTradeSuccess={handleAfterTrade}
-                onPreviewLinesChange={setOverlayLines}
-              />
+              {detailError && !(resolvedMode === "perp" ? activePerp : activeEvent) ? (
+                <div className="flex h-64 items-center justify-center px-6 text-center text-xs text-[#8A97AA]">{detailError}</div>
+              ) : (
+                <OrderTicket
+                  mode={resolvedMode}
+                  perpDetail={activePerp}
+                  eventDetail={activeEvent}
+                  onTradeSuccess={handleAfterTrade}
+                  onPreviewLinesChange={setOverlayLines}
+                />
+              )}
             </div>
 
             {railTab !== "trade" && (
@@ -300,7 +302,7 @@ export function TradingWorkspace() {
                   />
                 ) : (
                   <div className="flex h-[420px] items-center justify-center text-xs text-[#637082]">
-                    {loadingMarket ? "Loading book…" : "Loading…"}
+                    {detailError ?? (loadingMarket ? "Loading book…" : "Loading…")}
                   </div>
                 )}
               </div>

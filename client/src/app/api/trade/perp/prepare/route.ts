@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isDemoExecutionAllowed } from "@/server/env";
 import { prepareClosePerpTx, prepareOpenPerpTx } from "@/server/tx-builder";
 
 export const dynamic = "force-dynamic";
@@ -7,21 +6,13 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
-    const executeDemo = body.executeDemo === true;
-    if (executeDemo && !isDemoExecutionAllowed(request)) {
-      return NextResponse.json(
-        { error: "Server-signed demo execution is restricted to localhost or authorized environments." },
-        { status: 403 },
-      );
-    }
-
     if (body.action === "close") {
       const ownerStr = String(body.owner ?? "");
       const positionStr = String(body.position ?? "");
       if (!ownerStr || !positionStr) {
         return NextResponse.json({ error: "Missing owner or position address" }, { status: 400 });
       }
-      const res = await prepareClosePerpTx({ ownerStr, positionStr, executeDemo });
+      const res = await prepareClosePerpTx({ ownerStr, positionStr });
       return NextResponse.json(res);
     }
 
@@ -47,7 +38,6 @@ export async function POST(request: Request) {
       leverage,
       slippageBps,
       autoRenew,
-      executeDemo,
     });
     return NextResponse.json(res);
   } catch (error) {

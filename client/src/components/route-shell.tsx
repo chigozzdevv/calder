@@ -3,7 +3,7 @@
 import React, { useLayoutEffect } from "react";
 import { usePathname } from "next/navigation";
 
-/** Keeps document and shell backgrounds unified across routes on Meteora's #0f0f1b void. */
+/** Keeps document and shell backgrounds unified across routes on #0f0f1b. */
 export function RouteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isLanding = pathname === "/";
@@ -16,10 +16,10 @@ export function RouteShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className={`flex min-h-screen flex-col text-[#F3F4F8] ${
+      className={`flex flex-col text-[#F3F4F8] ${
         isLanding
-          ? "bg-[linear-gradient(180deg,#161122_0%,#0f0f1b_260px)]"
-          : "bg-[#0f0f1b]"
+          ? "h-[max(100dvh,680px)] overflow-hidden bg-[linear-gradient(180deg,#161122_0%,#0f0f1b_260px)] [&>main]:flex [&>main]:min-h-0 [&>main]:flex-1 [&>main]:flex-col"
+          : "min-h-screen bg-[#0f0f1b]"
       }`}
     >
       {children}

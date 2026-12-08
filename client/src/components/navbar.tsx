@@ -3,13 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BarChart2 } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { CalderLogo } from "./brand-logo";
 import { WalletButton } from "./wallet-button";
 
 const NAV_ITEMS = [
   { href: "/", label: "Markets" },
-  { href: "/trade", label: "Demo" },
+  { href: "/trade", label: "Trade" },
   { href: "/vault", label: "Vault" },
   { href: "/docs", label: "Docs" },
 ];
@@ -33,7 +33,7 @@ export function Navbar() {
 
   return (
     <header
-      className={`sticky top-0 z-40 transition-colors duration-200 ${
+      className={`sticky top-0 z-40 shrink-0 transition-colors duration-200 ${
         isLanding
           ? `h-[72px] max-[740px]:h-16 ${
               scrolled ? "bg-[#0f0f1b]/90 backdrop-blur-md" : "bg-transparent"
@@ -85,10 +85,9 @@ export function Navbar() {
             </Link>
             <Link
               href="/trade"
-              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-[#35344d] bg-[#1e1d30] px-3 text-[13px] whitespace-nowrap text-[#dcdceb] transition-colors hover:border-[#4c4b6e] hover:bg-[#2a2942] hover:text-white max-[430px]:min-h-10 max-[430px]:px-2.5"
+              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#35344d] bg-[#1e1d30] px-3.5 text-[13px] whitespace-nowrap text-[#dcdceb] transition-colors hover:border-[#4c4b6e] hover:bg-[#2a2942] hover:text-white max-[430px]:min-h-10 max-[430px]:px-2.5"
             >
-              <BarChart2 className="h-4 w-4 shrink-0" />
-              <span>Demo</span>
+              <span>Trade</span>
             </Link>
             <Link
               href="/vault"

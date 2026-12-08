@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isDemoExecutionAllowed } from "@/server/env";
 import { prepareBindEventClaimTx, prepareRedeemClaimTx } from "@/server/tx-builder";
 
 export const dynamic = "force-dynamic";
@@ -7,21 +6,13 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
-    const executeDemo = body.executeDemo === true;
-    if (executeDemo && !isDemoExecutionAllowed(request)) {
-      return NextResponse.json(
-        { error: "Server-signed demo execution is restricted to localhost or authorized environments." },
-        { status: 403 },
-      );
-    }
-
     if (body.action === "redeem") {
       const ownerStr = String(body.owner ?? "");
       const claimStr = String(body.claim ?? "");
       if (!ownerStr || !claimStr) {
         return NextResponse.json({ error: "Missing owner or claim address" }, { status: 400 });
       }
-      const res = await prepareRedeemClaimTx({ ownerStr, claimStr, executeDemo });
+      const res = await prepareRedeemClaimTx({ ownerStr, claimStr });
       return NextResponse.json(res);
     }
 
@@ -40,7 +31,6 @@ export async function POST(request: Request) {
       outcome,
       sharesUsd,
       slippageBps,
-      executeDemo,
     });
     return NextResponse.json(res);
   } catch (error) {

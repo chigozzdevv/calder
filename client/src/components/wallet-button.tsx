@@ -1,24 +1,43 @@
 "use client";
 
 import React from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, LogOut, Wallet as WalletIcon, X } from "lucide-react";
 import { formatUsd, shortenAddress } from "@/lib/format";
 import { useWallet } from "./wallet-provider";
 
+function WalletLogo({ label, icon }: { label: string; icon?: string }) {
+  return (
+    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#34344e] bg-[#171725]">
+      <WalletIcon className="absolute h-4 w-4 text-[#8A97AA]" aria-hidden="true" />
+      {icon && (
+        <img
+          src={icon}
+          alt={`${label} logo`}
+          className="relative h-full w-full rounded-[inherit] object-contain p-1.5"
+          onError={(event) => {
+            event.currentTarget.style.display = "none";
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
 export function WalletButton() {
   const {
-    overview,
     portfolio,
     walletAddress,
     walletKind,
     connecting,
     modalOpen,
     availableBrowserWallets,
+    walletDiscoveryComplete,
     setModalOpen,
     connectBrowserWallet,
-    connectDemoWallet,
     disconnect,
   } = useWallet();
+  const activeWallet = availableBrowserWallets.find((wallet) => wallet.kind === walletKind);
 
   return (
     <>
@@ -53,17 +72,20 @@ export function WalletButton() {
         </button>
       )}
 
-      {modalOpen && (
+      {modalOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] grid min-h-dvh place-items-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-xl border border-[#323248] bg-[#171725] p-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wallet-dialog-title"
+            className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-xl border border-[#323248] bg-[#171725] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#232336] pb-3">
-              <h2 className="text-sm font-semibold text-[#F3F5F8]">
+              <h2 id="wallet-dialog-title" className="text-sm font-semibold text-[#F3F5F8]">
                 {walletAddress ? "Account" : "Connect wallet"}
               </h2>
               <button
@@ -78,10 +100,11 @@ export function WalletButton() {
             {walletAddress ? (
               <div className="mt-4 space-y-4">
                 <div className="rounded-lg border border-[#252538] bg-[#0f0f1b] p-3">
-                  <div className="text-[11px] text-[#7c7c98]">
-                    {walletKind === "demo" ? "Devnet demo keypair" : walletKind}
+                  <div className="flex items-center gap-2 text-[11px] text-[#7c7c98]">
+                    {activeWallet && <WalletLogo label={activeWallet.label} icon={activeWallet.icon} />}
+                    <span>{activeWallet?.label ?? (walletKind?.startsWith("standard:") ? walletKind.slice("standard:".length) : walletKind)}</span>
                   </div>
-                  <div className="mt-1 break-all font-mono-num text-xs text-[#F3F4F8]">{walletAddress}</div>
+                  <div className="mt-2 break-all font-mono-num text-xs text-[#F3F4F8]">{walletAddress}</div>
                   {portfolio && (
                     <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#232336] pt-3 text-xs">
                       <div>
@@ -111,44 +134,30 @@ export function WalletButton() {
               </div>
             ) : (
               <div className="mt-4 space-y-2">
-                {(["phantom", "solflare", "backpack"] as const).map((kind) => {
-                  const detected = availableBrowserWallets.some((w) => w.kind === kind);
-                  const title = kind.charAt(0).toUpperCase() + kind.slice(1);
-                  return (
+                {availableBrowserWallets.length > 0 ? availableBrowserWallets.map((wallet) => (
                     <button
-                      key={kind}
+                      key={wallet.kind}
                       type="button"
                       disabled={connecting}
-                      onClick={() => void connectBrowserWallet(kind)}
-                      className="flex w-full items-center justify-between rounded-lg border border-[#282840] bg-[#212036] px-3.5 py-2.5 text-left transition-colors hover:border-[#3b3b5a]"
+                      onClick={() => void connectBrowserWallet(wallet.kind)}
+                      className="flex w-full items-center gap-3 rounded-lg border border-[#282840] bg-[#212036] px-3.5 py-2.5 text-left transition-colors hover:border-[#3b3b5a]"
                     >
-                      <span className="text-xs font-medium text-[#F3F5F8]">{title}</span>
-                      <span className={`text-[11px] ${detected ? "text-[#10B981]" : "text-[#637082]"}`}>
-                        {detected ? "Detected" : "Not detected"}
-                      </span>
+                      <WalletLogo label={wallet.label} icon={wallet.icon} />
+                      <span className="text-xs font-medium text-[#F3F5F8]">{wallet.label}</span>
                     </button>
-                  );
-                })}
-
-                {overview?.demoEnabled && overview.demoWalletPubkey && (
-                  <button
-                    type="button"
-                    onClick={() => void connectDemoWallet()}
-                    className="mt-2 flex w-full items-center justify-between rounded-lg border border-[#EA6A32]/35 bg-[#EA6A32]/10 px-3.5 py-2.5 text-left transition-colors hover:bg-[#EA6A32]/18"
-                  >
-                    <div>
-                      <div className="text-xs font-medium text-[#F3F5F8]">Devnet demo wallet</div>
-                      <div className="font-mono-num text-[11px] text-[#8A97AA]">
-                        {shortenAddress(overview.demoWalletPubkey, 6, 6)}
-                      </div>
-                    </div>
-                    <span className="text-xs font-medium text-[#EA6A32]">Use →</span>
-                  </button>
-                )}
+                  )) : (
+                    <p className="rounded-lg border border-[#282840] bg-[#212036] px-3.5 py-3 text-xs text-[#8A97AA]">
+                      {walletDiscoveryComplete ? "No Solana wallet detected" : "Detecting wallets…"}
+                    </p>
+                  )}
+                <p className="pt-1 text-[11px] leading-relaxed text-[#8A97AA]">
+                  Calder runs on Solana devnet. Switch your wallet to devnet before trading.
+                </p>
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

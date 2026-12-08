@@ -13,11 +13,6 @@ interface HyperliquidCandle {
   v: string;
 }
 
-interface HyperliquidBook {
-  levels?: [Array<{ px: string; sz: string; n: number }>, Array<{ px: string; sz: string; n: number }>];
-  time?: number;
-}
-
 const DEFAULT_CANDLE_LIMIT = 300;
 
 const candleCache = new Map<
@@ -108,44 +103,36 @@ export async function fetchSolCandles(
   return { candles: [], source: "Pyth Live Mark", change24hPct: null, hasMore: false };
 }
 
+// Each level is the all-in Calder open price for a trade of that cumulative size.
 function buildCalderPerpLadder(
   midPrice: number,
   confUsd: number,
   maxSkewSpreadBps: number,
   netSizeUsd: number,
   feedNetCapUsd: number,
-  limit = 10,
 ): { bids: BookLevel[]; asks: BookLevel[] } {
   const basePrice = BigInt(Math.round(Math.max(0.01, midPrice) * Number(PRICE_SCALE)));
   const conf = BigInt(Math.round(Math.max(confUsd, midPrice * 0.0005) * Number(PRICE_SCALE)));
   const netBefore = BigInt(Math.round(Math.abs(netSizeUsd) * Number(USDC))) * (netSizeUsd < 0 ? -1n : 1n);
-  const feedCap = BigInt(Math.round(Math.max(feedNetCapUsd, 100_000) * Number(USDC)));
-  const rungNotionalUsd = [500, 1_000, 2_500, 5_000, 10_000, 15_000, 25_000, 40_000, 60_000, 85_000];
+  const feedCap = BigInt(Math.round(feedNetCapUsd * Number(USDC)));
+  if (feedCap <= 0n) return { bids: [], asks: [] };
+  // Levels step up to the feed's net cap, the most Calder will take on one side.
+  const cumulativeUsd = [0.02, 0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8, 1]
+    .map((fraction) => Math.floor(feedNetCapUsd * fraction))
+    .filter((total, idx, all) => total > 0 && total !== all[idx - 1]);
 
   const makeSide = (side: "long" | "short"): BookLevel[] => {
-    let cumulative = 0;
-    const rows = Array.from({ length: limit }, (_, idx) => {
-      const notional = rungNotionalUsd[idx] ?? (idx + 1) * 20_000;
-      const delta = BigInt(notional) * USDC * (side === "long" ? 1n : -1n);
+    const rows = cumulativeUsd.map((total, idx) => {
+      const delta = BigInt(total) * USDC * (side === "long" ? 1n : -1n);
       const skew = skewSpread(basePrice, BigInt(maxSkewSpreadBps), netBefore, netBefore + delta, feedCap);
-      const quoted = Number(openPrice(side, basePrice, conf, skew)) / Number(PRICE_SCALE);
-      const stepAdj = quoted * (side === "long" ? 1 + idx * 0.00035 : 1 - idx * 0.00035);
-      cumulative += notional;
-      return {
-        price: Math.max(0.01, Number(stepAdj.toFixed(4))),
-        size: notional,
-        total: cumulative,
-        widthPct: 0,
-      };
+      const price = Number(openPrice(side, basePrice, conf, skew)) / Number(PRICE_SCALE);
+      return { price: Math.max(0.01, price), size: total - (cumulativeUsd[idx - 1] ?? 0), total, widthPct: 0 };
     });
     const maxTotal = rows[rows.length - 1]?.total ?? 0;
     return rows.map((r) => ({ ...r, widthPct: maxTotal > 0 ? Math.max(6, (r.total / maxTotal) * 100) : 0 }));
   };
 
-  return {
-    asks: makeSide("long"),
-    bids: makeSide("short"),
-  };
+  return { asks: makeSide("long"), bids: makeSide("short") };
 }
 
 export async function buildPerpOrderBook(params: {
@@ -156,67 +143,21 @@ export async function buildPerpOrderBook(params: {
   feedNetCapUsd: number;
 }): Promise<OrderBookSnapshot> {
   const { midPrice, confUsd, maxSkewSpreadBps, netSizeUsd, feedNetCapUsd } = params;
-  const fallback = buildCalderPerpLadder(midPrice, confUsd, maxSkewSpreadBps, netSizeUsd, feedNetCapUsd);
-
-  try {
-    const hl = await fetchJson<HyperliquidBook>("https://api.hyperliquid.xyz/info", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "l2Book", coin: "SOL" }),
-      timeoutMs: 4_000,
-    });
-    const rawBids = hl.levels?.[0] ?? [];
-    const rawAsks = hl.levels?.[1] ?? [];
-    if (rawBids.length > 0 && rawAsks.length > 0 && midPrice > 0) {
-      const toLevels = (rows: Array<{ px: string; sz: string }>): BookLevel[] => {
-        let cumulative = 0;
-        const sliced = rows.slice(0, 12).map((row) => {
-          const px = Number(row.px);
-          const sz = Number(row.sz) * px;
-          cumulative += sz;
-          return { price: px, size: sz, total: cumulative, widthPct: 0 };
-        });
-        const maxTotal = sliced[sliced.length - 1]?.total ?? 0;
-        return sliced.map((r) => ({ ...r, widthPct: maxTotal > 0 ? Math.max(4, (r.total / maxTotal) * 100) : 0 }));
-      };
-      const bids = toLevels(rawBids);
-      const asks = toLevels(rawAsks);
-      const bestBid = bids[0]?.price ?? midPrice;
-      const bestAsk = asks[0]?.price ?? midPrice;
-      const spreadAbs = Math.max(0, bestAsk - bestBid);
-      const refMid = (bestBid + bestAsk) / 2;
-      return {
-        bids,
-        asks,
-        spreadAbs,
-        spreadBps: refMid > 0 ? (spreadAbs / refMid) * 10_000 : 0,
-        midPrice: midPrice > 0 ? midPrice : refMid,
-        referenceBid: bestBid,
-        referenceAsk: bestAsk,
-        bidDepthUsd: bids[bids.length - 1]?.total ?? 0,
-        askDepthUsd: asks[asks.length - 1]?.total ?? 0,
-        sourceLabel: "Hyperliquid SOL Reference + Calder Skew Quote",
-        updatedAt: Math.floor((hl.time ?? Date.now()) / 1000),
-      };
-    }
-  } catch {
-    // Use Calder synthetic skew ladder fallback.
-  }
-
-  const bestBid = fallback.bids[0]?.price ?? midPrice;
-  const bestAsk = fallback.asks[0]?.price ?? midPrice;
+  const { bids, asks } = buildCalderPerpLadder(midPrice, confUsd, maxSkewSpreadBps, netSizeUsd, feedNetCapUsd);
+  const bestBid = bids[0]?.price ?? midPrice;
+  const bestAsk = asks[0]?.price ?? midPrice;
   const spreadAbs = Math.max(0, bestAsk - bestBid);
   return {
-    bids: fallback.bids,
-    asks: fallback.asks,
+    bids,
+    asks,
     spreadAbs,
     spreadBps: midPrice > 0 ? (spreadAbs / midPrice) * 10_000 : 0,
     midPrice,
     referenceBid: bestBid,
     referenceAsk: bestAsk,
-    bidDepthUsd: fallback.bids[fallback.bids.length - 1]?.total ?? 0,
-    askDepthUsd: fallback.asks[fallback.asks.length - 1]?.total ?? 0,
-    sourceLabel: "Calder Vault Synthetic Depth (Pyth + Skew)",
+    bidDepthUsd: bids[bids.length - 1]?.total ?? 0,
+    askDepthUsd: asks[asks.length - 1]?.total ?? 0,
+    sourceLabel: "Calder vault quotes",
     updatedAt: Math.floor(Date.now() / 1000),
   };
 }
