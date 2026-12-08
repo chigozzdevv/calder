@@ -25,7 +25,7 @@ export async function postResults(
     if (account.closesAt.gt(new BN(now))) continue;
     due++;
     try {
-      const market = await venue.market(account.venueMarket);
+      const market = await venue.market(account.venueMarket, { forResult: true });
       requireReview(market, reviews);
       if (!account.venueClosesAt.eq(new BN(market.endTime))) throw new Error("Venue close differs from the listed market");
       const yesFraction = await venue.finalResult(market);

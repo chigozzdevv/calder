@@ -11,6 +11,7 @@ interface Level {
 
 export interface Market {
   id: string;
+  version: "v1" | "v2";
   conditionId: string;
   question: string;
   rules: string;
@@ -120,12 +121,16 @@ export class Polymarket {
     return (await this.readResponse(url)).data;
   }
 
-  async market(id: string): Promise<Market> {
+  // Quotes, marks and listings use v1 markets only. Reading a final result (forResult) also accepts v2 markets,
+  // which report their status in resolutionStatus instead of umaResolutionStatus.
+  async market(id: string, { forResult = false } = {}): Promise<Market> {
     if (!/^[1-9][0-9]{0,31}$/.test(id)) throw new MarketUnavailable("Expected a numeric Polymarket market ID");
     const data = await this.read(new URL(`/markets/${id}`, "https://gamma-api.polymarket.com"));
     const conditionId = string(data.conditionId).toLowerCase();
     if (data.id !== id || !/^0x[0-9a-f]{64}$/.test(conditionId)) throw new Error("Polymarket returned a different market");
-    if (data.version !== "v1") throw new MarketUnavailable("Unsupported Polymarket market version");
+    const reported = data.version;
+    const version = reported === "v1" || (forResult && reported === "v2") ? reported : null;
+    if (!version) throw new MarketUnavailable("Unsupported Polymarket market version");
     const outcomes = strings(data.outcomes).map((outcome) => outcome.toLowerCase());
     const tokens = strings(data.clobTokenIds);
     if (outcomes.length !== 2 || !outcomes.includes("yes") || !outcomes.includes("no") || tokens.length !== 2) {
@@ -135,11 +140,12 @@ export class Polymarket {
     const tokenId = tokens[yesIndex];
     if (!tokenId || !/^[0-9]{1,78}$/.test(tokenId)) throw new Error("Invalid Polymarket token ID");
     return {
-      id, conditionId, tokenId, yesIndex, question: string(data.question), rules: string(data.description),
+      id, version, conditionId, tokenId, yesIndex, question: string(data.question), rules: string(data.description),
       resolutionSource: typeof data.resolutionSource === "string" ? data.resolutionSource : "",
       endTime: unixTime(data.endDate), gameStartTime: data.gameStartTime ? unixTime(data.gameStartTime) : null,
       closed: data.closed === true, open: data.closed === false && data.enableOrderBook === true && data.acceptingOrders === true,
-      outcomePrices: data.outcomePrices ? strings(data.outcomePrices) : [], resultStatus: data.umaResolutionStatus,
+      outcomePrices: data.outcomePrices ? strings(data.outcomePrices) : [],
+      resultStatus: version === "v1" ? data.umaResolutionStatus : data.resolutionStatus,
     };
   }
 

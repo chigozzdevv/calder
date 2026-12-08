@@ -60,6 +60,27 @@ test("requires a final resolution for the same condition and checks the YES frac
   await assert.rejects(venue.finalResult(market), /differs/);
 });
 
+test("reads v2 results from resolutionStatus but keeps v2 markets out of quoting", async () => {
+  let record: Record<string, unknown> = { ...gamma, version: "v2", resolutionStatus: "active", outcomePrices: '["0.75","0.25"]' };
+  let row = { condition_id: conditionId, status: "resolved", payouts: [750_000, 250_000] };
+  const venue = new Polymarket(async (input) => new URL(input.toString()).hostname === "gamma-api.polymarket.com"
+    ? Response.json(record)
+    : Response.json({ data: [row] }));
+  await assert.rejects(venue.market("123"), /Unsupported Polymarket market version/);
+  const reviewed = await venue.market("123", { forResult: true });
+  assert.equal(reviewed.version, "v2");
+  assert.equal(fingerprint(reviewed), fingerprint({ ...reviewed, version: "v1" }));
+  assert.equal(await venue.finalResult(reviewed), null);
+  record = { ...record, closed: true, umaResolutionStatus: "resolved" };
+  assert.equal(await venue.finalResult(await venue.market("123", { forResult: true })), null);
+  record = { ...record, resolutionStatus: "resolved" };
+  assert.equal(await venue.finalResult(await venue.market("123", { forResult: true })), 250_000n);
+  row = { ...row, payouts: [250_000, 750_000] };
+  await assert.rejects(venue.finalResult(await venue.market("123", { forResult: true })), /differs/);
+  record = { ...record, version: "v3" };
+  await assert.rejects(venue.market("123", { forResult: true }), /Unsupported Polymarket market version/);
+});
+
 test("retries transient venue failures without signing stale prices", async () => {
   let calls = 0;
   const venue = new Polymarket(async () => {
