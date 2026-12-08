@@ -50,7 +50,6 @@ export function ensureServerEnv(): void {
 
 export const CALDER_PROGRAM_ID = new PublicKey("9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1");
 export const DEVNET_USDC_MINT = new PublicKey("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
-export const DEFAULT_PYTH_LOOKUP_TABLE = new PublicKey("29T8pB4P7K1b6J4P7pK74H3R9vU2B8C1f2G3H4J5K6L7");
 
 export interface ServerConfig {
   network: Network;

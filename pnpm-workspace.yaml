@@ -3,7 +3,6 @@ packages:
   - server
   - indexer
   - client
-  - sim
 
 allowBuilds:
   bigint-buffer: false
