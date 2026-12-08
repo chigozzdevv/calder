@@ -1,109 +1,111 @@
 # Calder
 
-Calder is an underwriting layer for Solana perps and prediction apps. An app lists markets on Calder and approves its users' trades. Calder prices each trade, checks it against the vault's limits and sets aside USDC to cover it before it fills. One shared USDC vault takes the other side, and each app's backers take the first loss on that app's trades.
+**Shared underwriting for Solana perps and prediction markets.**
 
-Calder runs on Solana devnet. Event markets mirror Polymarket.
+Apps list markets on Calder and approve their users' trades. Calder prices each trade, checks it against risk limits and reserves the USDC to pay it before it fills. One shared USDC vault takes the other side, and each app's backers take the first loss on that app's markets.
 
-- **Web app:** https://calder-markets.web.app
-- **Developer docs:** https://calder-markets.web.app/docs
-- **API:** https://calder.termbook.xyz
+Live on Solana devnet.
 
-The web app trades perps and event claims and handles vault and backing deposits. Use a Solana browser wallet such as Phantom, Solflare or Backpack on devnet, with SOL from [faucet.solana.com](https://faucet.solana.com) and USDC from [faucet.circle.com](https://faucet.circle.com).
+[Web app](https://calder-markets.web.app) · [Developer docs](https://calder-markets.web.app/docs) · [Program on Solana Explorer](https://explorer.solana.com/address/9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1?cluster=devnet) · [Agent guide](AGENTS.md)
 
 ## How it works
 
-1. **Vault.** LPs deposit USDC into one shared vault and receive vault shares. Withdrawals are queued and paid after a wait.
-2. **Apps and backing.** An app registers with a fee and a signer key, then creates markets. Backers deposit USDC behind one app. A loss on that app's markets is paid from its backing first, then from its fee reserve, then by LPs.
-3. **Perps.** Prices come from Pyth. Each position reserves its largest possible payout when it opens: the market sets a maximum move, and the position is closed when the price reaches that cap. Longs and shorts on the same feed are netted across apps. A skew spread prices the imbalance, and open positions pay a borrow fee. With auto-renew on, a position is renewed at the current price once it has moved 80% of the way to its cap.
-4. **Event markets.** Each market mirrors a Polymarket market. A relayer signs the venue's bid and ask, averaged over 500 USDC of depth, and the program checks that signature in the trade transaction. Claims are bought at the venue's ask (one minus the bid for NO) plus a markup and an exposure spread, and sold back at the other side less the exposure spread. The vault locks USDC against a statistical bound on what all open claims could pay.
-5. **Results.** A bonded resolver posts the venue's final result. Anyone can dispute it during the dispute window by posting a bond, and a resolution council decides disputes. After the window, the market settles and claim holders redeem.
-6. **Keeper.** `server/src/keeper` settles event markets after the dispute window, completes queued LP and backing withdrawals, re-marks event prices from Polymarket, and liquidates, caps and auto-renews perp positions.
+- **Vault.** LPs deposit USDC into one shared vault. Withdrawals are queued and paid by the keeper after a wait.
+- **Apps and backing.** An app registers a signer key and creates markets. Backers deposit USDC behind one app and absorb its losses before the vault does.
+- **Perps.** Priced from Pyth. Each position reserves its maximum payout when it opens and closes at a cap price. Opposite positions on the same feed net out across apps.
+- **Event markets.** Each mirrors a Polymarket market. A relayer signs the venue's bid and ask, and the program verifies that signature in the trade transaction.
+- **Results.** A bonded resolver posts the Polymarket result, anyone can dispute it during a window, and holders redeem after settlement.
+- **Keeper.** Settles event markets, pays queued withdrawals, re-marks event prices, and liquidates, cap-closes and auto-renews perps.
 
-The program also supports binary markets on Pyth prices. The web app does not list them.
+## Deployment
+
+| | Devnet |
+| --- | --- |
+| Program | [`9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1`](https://explorer.solana.com/address/9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1?cluster=devnet) |
+| Upgrade authority | [`6zQKxNnWbVajRUqbVpRiTiNtrHBhigJeVzFR2S7iwkGz`](https://explorer.solana.com/address/6zQKxNnWbVajRUqbVpRiTiNtrHBhigJeVzFR2S7iwkGz?cluster=devnet), the program's protocol account. Upgrades pass a 10-minute on-chain timelock. |
+| Vault | [`86b13Njox3vv4vX5pNFCD4EEdc7oYLhRBak2SrXGRA1P`](https://explorer.solana.com/address/86b13Njox3vv4vX5pNFCD4EEdc7oYLhRBak2SrXGRA1P?cluster=devnet) |
+| USDC mint | [`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`](https://explorer.solana.com/address/4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU?cluster=devnet) |
+| Web app | https://calder-markets.web.app (Firebase Hosting) |
+| API, keeper, resolver | https://calder.termbook.xyz (Docker Compose) |
+
+## Transactions
+
+One devnet transaction for each flow.
+
+| Flow | Transaction |
+| --- | --- |
+| LP deposit | [`316BRB…kiGE`](https://explorer.solana.com/tx/316BRBMVf1moeQPTkeaCXD9PN8HeHW8VdnJKV7VYbbLjdRqxPbzKuRWfJCwWdZxo9AdaGQxAW6ct79TMpkAMkiGE?cluster=devnet) |
+| Withdrawal request | [`4XvmtA…kXG6`](https://explorer.solana.com/tx/4XvmtAcaNqaDs2gGp9EnGQFB4VauctExfqX9xyk7aw1wfZvb2GzALoN3AZTsj8onPDzBdqb9qEEGyQ34JmcekXG6?cluster=devnet) |
+| Withdrawals paid | [`4JT27D…mJEL`](https://explorer.solana.com/tx/4JT27DRqphgaqvGoCvxT5purn9BzqhHfNK1gKtg597ra6TBCyHV7MoeF89beyR9NgVa646M1vrehqK1G7eCjmJEL?cluster=devnet) |
+| App backing deposit | [`46EkLA…Ynt9`](https://explorer.solana.com/tx/46EkLAa4GhnigpLrnYd8UKhKS1WRjjReU4SmubQHRfoZYBEAgMmcx3pvnwjYw5RGcarHWopWUzYgbosXSyThYnt9?cluster=devnet) |
+| Open perp | [`2TcTNz…pktx`](https://explorer.solana.com/tx/2TcTNzyzYeeJQA1ScwYDu6ArxemE97qKQtatnB8t3rd1t8c39vzYJm9Nv9Q9onzhy5qqmxPno8TzuM3oK1sTpktx?cluster=devnet) |
+| Add or remove margin | [`4LP9xP…6mhU`](https://explorer.solana.com/tx/4LP9xPXCCRATRmW43eLaE5WrXGhAeeWhu5pMMeH6wtAHfPceBSR7BVYvTGrGY9bZLDAmQfids5f6iKKfJ37K6mhU?cluster=devnet) |
+| Close perp | [`5bzvNp…EitB`](https://explorer.solana.com/tx/5bzvNpxDydSA9GQ5aug5qSjVmVgtEBmhpUzhmbyGHqM2HjN6ERbM9Pci3ZmBjF3Mdn8reE9TjfKtKKBREDq3EitB?cluster=devnet) |
+| List event market | [`1m21Sv…k4Yq`](https://explorer.solana.com/tx/1m21SvRXdBWW97aJNnaJ4r9UkVVmpJQh26s7QvHwc4NfcSsZTyuQUr2Ks2ipHoWK6N4M1naowEchuMKF8A6k4Yq?cluster=devnet) |
+| Buy event claim | [`efjDjQ…7HjB`](https://explorer.solana.com/tx/efjDjQEubUKGrFeUwFRwwBq3aANDQbubLsspjGPpv5NvfKtyynsTsCAqXUvJCfxbijpTiBj67n38Nm48gzQ7HjB?cluster=devnet) |
+| Sell event claim | [`3z8khi…3fFp`](https://explorer.solana.com/tx/3z8khi275dBT1xF1DpckwwcnfMuQyCqsQSfhAPbQkZ9wSm1oeJddAK89fvi1t6SU4ZpBC8cEgSkd8XtjT9U33fFp?cluster=devnet) |
+| Event price mark | [`4Pu6dB…VXuh`](https://explorer.solana.com/tx/4Pu6dBqAgt9dBwocU6aAKeoX8kwuEmhqAarNiEqvMVyn2jZvEYcFzbu9Ma31J6gDrD5ispzTiVUrGdSYVtYfVXuh?cluster=devnet) |
+| Result posted | [`5dp7JJ…D7ad`](https://explorer.solana.com/tx/5dp7JJu2nZFmd3TZ1a42kek1HnphPYMdZ9xzUpSxL7vGZ1xzPDTUHGhbjKzmcD1FVNRf4BXjm3YCtL1i3aSWD7ad?cluster=devnet) |
+| Market settled | [`5YZczq…WPvk`](https://explorer.solana.com/tx/5YZczqsJCwUqxDmFYxWosiHFd8uTkqDkHM41cF8aa2hH7GjqVtZkWvFkqbfpTuVZ8ktpohikr8F1wwCX3WeFWPvk?cluster=devnet) |
+| Claim redeemed | [`4yJvdf…CWc9`](https://explorer.solana.com/tx/4yJvdfwvHMXs4V2SkYVEh5KHgiGTEezxrMtpbvC4ovvK8cxFZ8uGViNTSXJ8bU2vPwn9RFn78kTdNQJzeBn3CWc9?cluster=devnet) |
+| Program upgrade through the timelock | [`2KMgyk…4X4g`](https://explorer.solana.com/tx/2KMgykjUePRBsk1q7EFRj3fdyvrvGmdwEuoLpyJ3ULgMawtn36gmb48TaTvCnFieVPL7MsDS1XWVLeA49sDy4X4g?cluster=devnet) |
 
 ## Repository layout
 
 ```text
 calder/
-├── contracts/        Anchor program `calder` and its tests
+├── contracts/      Anchor program and its integration tests
 ├── packages/
-│   ├── core/         Off-chain copy of the program's math
-│   ├── bindings/     Program types and IDL loader
-│   └── sdk/          @calder/sdk: register apps, sign approvals, trade perps and event claims
-├── client/           Next.js web app, its API routes (src/app/api) and the developer docs
-├── server/           Keeper, Polymarket relayer and resolver, listing signer, Pyth price publisher
-├── indexer/          Writes finalized Calder events to MongoDB
-├── vectors/          Test cases that both the program and packages/core must pass
-├── compose.yaml      API, keeper and resolver services
-├── Dockerfile        Image for all three services
-└── firebase.json     Firebase Hosting for the static web app
+│   ├── core/       Off-chain copy of the program's math
+│   ├── bindings/   Program types and IDL loader
+│   └── sdk/        TypeScript SDK for apps (@calder/sdk)
+├── client/         Next.js web app, API routes and developer docs
+├── server/         Keeper, resolver, Polymarket relayer, listing signer
+├── indexer/        Indexes Calder events into MongoDB
+└── vectors/        Shared test cases for the program and packages/core
 ```
 
 ## Run locally
 
-Requires Node.js 25.6 or later and pnpm 12.3.4. Building the program also needs Rust, the Solana CLI and Anchor 0.31.1.
+Requires Node.js 25.6+ and pnpm 12.3.4. Building the program also needs Rust, the Solana CLI and Anchor 0.31.1.
 
 ```sh
 pnpm install
 pnpm --filter @calder/sdk build
-cp .env.example .env
-pnpm --filter @calder/client dev   # http://127.0.0.1:3000
+cp .env.example .env        # set CALDER_RPC_URL, PYTH_API_KEY and keypair paths
+pnpm --filter @calder/client dev
 ```
 
-The web app and its API routes run in one Next.js server that reads the root `.env`. `CALDER_NETWORK` and `CALDER_RPC_URL` point it at devnet. Preparing trades also needs `PYTH_API_KEY` and Solana keypair files for the Pyth payer, the relayer and the two app signers (`CALDER_PYTH_PAYER_KEYPAIR`, `CALDER_RELAYER_KEYPAIR`, `CALDER_PERPS_SIGNER_KEYPAIR`, `CALDER_PREDICTION_SIGNER_KEYPAIR`). Keep keypair files in `.keys/`, which Git ignores.
-
-Other services:
-
-| Command | What it does |
-| --- | --- |
-| `pnpm --filter @calder/server start:keeper` | Runs the keeper jobs in a loop. Add `--submit` to send transactions and `--once` for a single pass. |
-| `pnpm --filter @calder/server start:resolver` | Posts final Polymarket results on-chain with `--submit`. |
-| `pnpm --filter @calder/server start:relayer` | Serves signed Polymarket quotes at `GET /quotes/<id>` on port 8788. |
-| `pnpm --filter @calder/server start:listing` | Serves signed listing approvals at `GET /listings/<id>?app=<address>` on port 8787. |
-| `pnpm --filter @calder/server start:pyth-publisher` | Posts a signed Pyth price on-chain. Add `--watch` to keep posting. |
-| `pnpm --filter @calder/server inspect:polymarket <id>` | Prints a Polymarket market, its order book or final result, and its review fingerprint. |
-| `pnpm --filter @calder/indexer start` | Indexes finalized Calder events into MongoDB from `CALDER_START_SLOT`. |
-
-Tests:
-
-```sh
-pnpm typecheck
-pnpm test                                                        # core, SDK, server and indexer
-cargo test --manifest-path contracts/Cargo.toml --test vectors   # program math against vectors/
-```
-
-`pnpm test:perps` and `pnpm test:events` run the program's integration tests. They need `anchor build` in `contracts/` first and start their own `solana-test-validator`.
+The app runs at http://127.0.0.1:3000. Keypair files go in `.keys/`, which Git ignores. Run the keeper or resolver with `pnpm --filter @calder/server start:keeper` or `start:resolver`, adding `--submit` to send transactions.
 
 ## Deploy
 
-**Web app.** A static Next.js export on Firebase Hosting. It calls the API at `NEXT_PUBLIC_CALDER_API_URL`.
-
 ```sh
-cd client && NEXT_PUBLIC_CALDER_API_URL=https://calder.termbook.xyz pnpm build:web   # writes client/.next-export
-cd .. && npx firebase-tools deploy --only hosting --project calder-markets
+# Program (devnet build)
+cd contracts && anchor build -- --features devnet
+
+# API, keeper and resolver (reads .env, mounts .keys/ read-only)
+docker compose build && docker compose up -d
+
+# Web app
+cd client && NEXT_PUBLIC_CALDER_API_URL=https://calder.termbook.xyz pnpm build:web
+npx firebase-tools deploy --only hosting --project calder-markets
 ```
 
-**API and keeper.** `compose.yaml` runs three services from the same image:
+Program upgrades are queued with `queue_change` and applied with `execute_upgrade` after the timelock.
 
-- `web`: the full Next.js server, pages and `/api` routes, with CORS open on `/api`.
-- `keeper`: `server/src/keeper/index.ts --submit`, every 30 seconds.
-- `resolver`: `server/src/relayer/resolve.ts --submit`, every 5 minutes, posts Polymarket final results for the markets in `server/reviewed-markets.devnet.json` (mounted read-only) once they pass their close time.
-
-All three read `.env` and mount `.keys/` read-only. `web` publishes no ports. It joins the `calder-edge` Docker network as `calder-web` for a reverse proxy.
+## Testing
 
 ```sh
-docker compose build
-docker compose up -d
+pnpm typecheck
+pnpm test                                                        # core, SDK, server, indexer
+cargo test --manifest-path contracts/Cargo.toml --test vectors   # program math against vectors/
+pnpm test:perps && pnpm test:events                              # program integration tests, after anchor build
 ```
 
-## Devnet
+## Limitations
 
-| Item | Value |
-| --- | --- |
-| Program | [`9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1`](https://explorer.solana.com/address/9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1?cluster=devnet) |
-| USDC mint | [`4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`](https://explorer.solana.com/address/4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU?cluster=devnet) (6 decimals) |
-| LP withdrawal wait | 5 minutes |
-| Backing withdrawal wait | 30 minutes |
-| Dispute window | 30 minutes |
-
-The devnet program is built with `anchor build -- --features devnet`, which sets the devnet USDC mint, signing domain and waiting periods.
+- Devnet only. The program has not been audited.
+- Polymarket is the only event venue.
+- Binary markets on Pyth prices exist in the program, but the web app doesn't list them.
+- `@calder/sdk` is not on npm yet. Build it from `packages/sdk`, or run `npm pack` there and install the tarball.
