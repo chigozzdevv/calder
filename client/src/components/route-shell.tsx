@@ -16,10 +16,10 @@ export function RouteShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className={`flex flex-col text-[#F3F4F8] ${
+      className={`flex flex-col text-fg ${
         isLanding
           ? "h-[max(100dvh,680px)] overflow-hidden bg-[linear-gradient(180deg,#161122_0%,#0f0f1b_260px)] [&>main]:flex [&>main]:min-h-0 [&>main]:flex-1 [&>main]:flex-col"
-          : "min-h-screen bg-[#0f0f1b]"
+          : "min-h-screen bg-void"
       }`}
     >
       {children}

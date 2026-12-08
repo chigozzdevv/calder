@@ -57,7 +57,7 @@ export function Sparkline({ values, positive = true, width = 112, height = 32 }:
   if (!values.length) {
     return (
       <div
-        className="flex items-center text-xs text-[#6e6d88]"
+        className="flex items-center text-xs text-fg-muted"
         style={{ width, height }}
       >
         —
@@ -79,7 +79,7 @@ export function Sparkline({ values, positive = true, width = 112, height = 32 }:
   }));
 
   const { linePath, areaPath } = buildSmoothPaths(points, height);
-  const stroke = positive ? "#10B981" : "#F43F5E";
+  const stroke = positive ? "#26A69A" : "#EF5350";
 
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible">

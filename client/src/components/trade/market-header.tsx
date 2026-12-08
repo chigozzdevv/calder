@@ -136,12 +136,12 @@ export function MarketHeader({
   return (
     <section
       aria-label="Market summary"
-      className="flex min-h-[52px] flex-wrap items-stretch border-b border-[#232336] bg-[#0f0f1b] lg:flex-nowrap"
+      className="flex min-h-[52px] flex-wrap items-stretch border-b border-line bg-void lg:flex-nowrap"
     >
       {/* Market selector cell (Phoenix single-line identity + leverage badge) */}
       <div
         ref={dropdownRef}
-        className="relative flex min-h-[52px] min-w-0 items-center border-b border-white/[0.07] px-4 py-1.5 lg:max-w-[300px] lg:shrink-0 lg:border-r lg:border-b-0"
+        className="relative flex min-h-[52px] min-w-0 items-center border-b border-white/[0.07] px-4 py-1.5 lg:max-w-[340px] xl:max-w-[420px] lg:shrink-0 lg:border-r lg:border-b-0"
       >
         <button
           type="button"
@@ -150,7 +150,7 @@ export function MarketHeader({
           title={primaryTitle}
         >
           {isPerp ? (
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#171725] ring-1 ring-[#32324a]">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface ring-1 ring-line-strong">
               <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" aria-hidden="true">
                 <defs>
                   <linearGradient id="sol-mark" x1="0" y1="0" x2="1" y2="1">
@@ -165,27 +165,27 @@ export function MarketHeader({
               </svg>
             </span>
           ) : (
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#26A69A]/15 text-[10px] font-semibold text-[#26A69A] ring-1 ring-[#26A69A]/30">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-long/15 text-[10px] font-semibold text-long ring-1 ring-long/30">
               %
             </span>
           )}
-          <span className="truncate text-[14px] font-semibold tracking-[-0.02em] text-[#F3F5F8]">
+          <span className="truncate text-[14px] font-semibold tracking-[-0.02em] text-fg">
             {primaryTitle}
           </span>
           {isPerp && perpDetail && (
-            <span className="shrink-0 rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[#9AA6B8]">
+            <span className="shrink-0 rounded bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-fg-secondary">
               {perpDetail.market.maxLeverage}x
             </span>
           )}
           <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 text-[#8A97AA] transition-transform ${
+            className={`h-3.5 w-3.5 shrink-0 text-fg-secondary transition-transform ${
               menuOpen ? "rotate-180" : ""
             }`}
           />
         </button>
 
         {menuOpen && (
-          <div className="absolute left-2 top-full z-40 mt-1 w-[min(390px,calc(100vw-24px))] rounded-lg border border-[#2d2d45] bg-[#171725] p-1.5 shadow-2xl">
+          <div className="absolute left-2 top-full z-40 mt-1 w-[min(390px,calc(100vw-24px))] rounded-lg border border-line-strong bg-surface p-1.5 shadow-2xl">
             <div className="mb-1.5 flex items-center gap-1 border-b border-white/[0.07] px-1 pb-1.5 text-[11px]">
               {(
                 [
@@ -200,8 +200,8 @@ export function MarketHeader({
                   onClick={() => setFilterKind(tab.id)}
                   className={`rounded px-2 py-1 font-medium transition-colors ${
                     filterKind === tab.id
-                      ? "bg-white/[0.08] text-[#F3F5F8]"
-                      : "text-[#8A97AA] hover:text-[#F3F5F8]"
+                      ? "bg-white/[0.08] text-fg"
+                      : "text-fg-secondary hover:text-fg"
                   }`}
                 >
                   {tab.label}
@@ -222,28 +222,28 @@ export function MarketHeader({
                     }}
                     className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
                       active
-                        ? "bg-white/[0.07] text-[#F3F5F8]"
-                        : "text-[#8A97AA] hover:bg-white/[0.04] hover:text-[#F3F5F8]"
+                        ? "bg-white/[0.07] text-fg"
+                        : "text-fg-secondary hover:bg-white/[0.04] hover:text-fg"
                     }`}
                   >
                     <div className="min-w-0 pr-3">
-                      <div className="truncate font-medium text-[#F3F5F8]">{m.symbol}</div>
-                      <div className="truncate text-[10px] text-[#637082]">{m.subtitle}</div>
+                      <div className="truncate font-medium text-fg">{m.symbol}</div>
+                      <div className="truncate text-[10px] text-fg-muted">{m.subtitle}</div>
                     </div>
                     <div className="shrink-0 text-right tabular-nums">
-                      <div className="font-medium text-[#F3F5F8]">
+                      <div className="font-medium text-fg">
                         {m.markPrice > 0 ? formatPrice(m.markPrice, m.kind) : "—"}
                       </div>
                       {m.change24hPct !== null ? (
                         <div
                           className={`text-[10px] ${
-                            m.change24hPct >= 0 ? "text-[#26A69A]" : "text-[#EF5350]"
+                            m.change24hPct >= 0 ? "text-long" : "text-short"
                           }`}
                         >
                           {formatPercent(m.change24hPct, { signed: true })}
                         </div>
                       ) : (
-                        <div className="text-[10px] capitalize text-[#637082]">{m.status}</div>
+                        <div className="text-[10px] capitalize text-fg-muted">{m.status}</div>
                       )}
                     </div>
                   </button>
@@ -257,8 +257,8 @@ export function MarketHeader({
       {/* Mark Price + Compact Phoenix metric strip */}
       <div className="flex min-w-0 flex-1 items-center gap-6 overflow-x-auto px-4 py-1.5 [scrollbar-width:none]">
         <div className="flex shrink-0 flex-col justify-center">
-          <span className="text-[11px] text-[#637082]">{isPerp ? "Mark" : "Mid"}</span>
-          <strong className="text-[13px] font-semibold tabular-nums text-[#F3F5F8]">
+          <span className="text-[11px] text-fg-muted">{isPerp ? "Mark" : "Mid"}</span>
+          <strong className="text-[13px] font-semibold tabular-nums text-fg">
             {markPrice > 0 ? formatPrice(markPrice, isPerp ? "perp" : "event") : "—"}
           </strong>
         </div>
@@ -266,16 +266,16 @@ export function MarketHeader({
         {metrics.length > 0 ? (
           metrics.map((stat) => (
             <div key={stat.label} className="flex shrink-0 flex-col justify-center">
-              <span className="text-[11px] text-[#637082]">{stat.label}</span>
+              <span className="text-[11px] text-fg-muted">{stat.label}</span>
               <strong
                 className={`text-[12px] font-medium tabular-nums ${
                   stat.tone === "positive"
-                    ? "text-[#26A69A]"
+                    ? "text-long"
                     : stat.tone === "negative"
-                      ? "text-[#EF5350]"
+                      ? "text-short"
                       : stat.tone === "muted"
-                        ? "text-[#8A97AA]"
-                        : "text-[#F3F5F8]"
+                        ? "text-fg-secondary"
+                        : "text-fg"
                 }`}
               >
                 {stat.value}

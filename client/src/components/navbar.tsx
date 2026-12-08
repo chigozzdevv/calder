@@ -36,18 +36,18 @@ export function Navbar() {
       className={`sticky top-0 z-40 shrink-0 transition-colors duration-200 ${
         isLanding
           ? `h-[72px] max-[740px]:h-16 ${
-              scrolled ? "bg-[#0f0f1b]/90 backdrop-blur-md" : "bg-transparent"
+              scrolled ? "bg-void/90 backdrop-blur-md" : "bg-transparent"
             }`
-          : "h-14 border-b border-[#232336] bg-[#0f0f1b]/95 backdrop-blur-md"
+          : "border-b border-line bg-void/95 backdrop-blur-md"
       }`}
     >
       <div
-        className={`flex h-full items-center justify-between ${
+        className={`flex items-center justify-between ${
           isLanding
-            ? "px-14 max-[740px]:px-8 max-[430px]:px-6"
+            ? "h-full px-14 max-[740px]:px-8 max-[430px]:px-6"
             : isTrade
-              ? "w-full px-4 sm:px-6"
-              : "mx-auto max-w-[1440px] px-4 sm:px-6"
+              ? "h-14 w-full px-4 sm:px-6"
+              : "mx-auto h-14 max-w-[1440px] px-4 sm:px-6"
         }`}
       >
         <div className="flex items-center gap-7">
@@ -63,8 +63,8 @@ export function Navbar() {
                     href={item.href}
                     className={`rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${
                       active
-                        ? "bg-[#212036] text-[#F3F4F8]"
-                        : "text-[#8e8ea8] hover:text-[#F3F4F8]"
+                        ? "bg-elevated text-fg"
+                        : "text-fg-secondary hover:text-fg"
                     }`}
                   >
                     {item.label}
@@ -79,19 +79,19 @@ export function Navbar() {
           <nav aria-label="Main navigation" className="flex items-center gap-6 max-[740px]:gap-2">
             <Link
               href="/docs"
-              className="inline-flex min-h-9 items-center text-[13px] text-[#9c9cb4] transition-colors hover:text-[#F3F4F8] max-[740px]:hidden"
+              className="inline-flex min-h-9 items-center text-[13px] text-fg-secondary transition-colors hover:text-fg max-[740px]:hidden"
             >
               Docs
             </Link>
             <Link
               href="/trade"
-              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-[#35344d] bg-[#1e1d30] px-3.5 text-[13px] whitespace-nowrap text-[#dcdceb] transition-colors hover:border-[#4c4b6e] hover:bg-[#2a2942] hover:text-white max-[430px]:min-h-10 max-[430px]:px-2.5"
+              className="inline-flex min-h-9 items-center justify-center rounded-lg border border-line-strong bg-elevated px-3.5 text-[13px] whitespace-nowrap text-fg-soft transition-colors hover:border-line-hover hover:bg-raised hover:text-white max-[430px]:min-h-10 max-[430px]:px-2.5"
             >
               <span>Trade</span>
             </Link>
             <Link
               href="/vault"
-              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border-0 bg-[#EA6A32] px-[14px] text-[13px] font-medium whitespace-nowrap text-white transition-colors hover:bg-[#F27B47] max-[430px]:min-h-10 max-[430px]:gap-1.5 max-[430px]:px-2.5 max-[430px]:text-xs"
+              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border-0 bg-accent px-[14px] text-[13px] font-medium whitespace-nowrap text-white transition-colors hover:bg-accent-hover max-[430px]:min-h-10 max-[430px]:gap-1.5 max-[430px]:px-2.5 max-[430px]:text-xs"
             >
               <span>Supply</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -103,14 +103,16 @@ export function Navbar() {
       </div>
 
       {!isLanding && (
-        <nav className="flex items-center justify-around border-t border-[#232336] bg-[#0f0f1b] py-1.5 sm:hidden">
+        <nav className="flex items-center justify-around gap-1 border-t border-line bg-void px-2 py-1.5 sm:hidden">
           {NAV_ITEMS.map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`px-3 py-1 text-xs font-medium ${active ? "text-[#F3F5F8]" : "text-[#8A97AA]"}`}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  active ? "bg-elevated text-fg" : "text-fg-secondary hover:text-fg"
+                }`}
               >
                 {item.label}
               </Link>

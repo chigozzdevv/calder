@@ -15,7 +15,7 @@ export function Footer() {
   const programId = overview?.programId ?? "9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1";
 
   return (
-    <footer className="sticky bottom-0 z-30 shrink-0 border-t border-[#232336] bg-[#0f0f1b]/95 py-2 text-[11px] text-[#7a7a96] backdrop-blur-md">
+    <footer className="sticky bottom-0 z-30 shrink-0 border-t border-line bg-void/95 py-2 text-[11px] text-fg-muted backdrop-blur-md">
       <div
         className={`flex flex-wrap items-center justify-between gap-3 ${
           isLanding
@@ -26,19 +26,19 @@ export function Footer() {
         }`}
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="flex items-center gap-1.5 font-medium text-[#8A97AA]">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
+          <span className="flex items-center gap-1.5 font-medium text-fg-secondary">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-long" />
             <span>Solana {network}</span>
           </span>
-          <span className="hidden text-[#2C3646] sm:inline">|</span>
-          <span>
-            Market data: <span className="text-[#8A97AA]">Pyth Core &amp; Polymarket</span>
+          <span className="hidden text-line-strong sm:inline">|</span>
+          <span className="hidden sm:inline">
+            Market data: <span className="text-fg-secondary">Pyth Core &amp; Polymarket</span>
           </span>
           {overview?.rpcEndpointLabel && (
             <>
-              <span className="hidden text-[#2C3646] md:inline">|</span>
+              <span className="hidden text-line-strong md:inline">|</span>
               <span className="hidden md:inline">
-                RPC: <span className="text-[#8A97AA]">{overview.rpcEndpointLabel}</span>
+                RPC: <span className="text-fg-secondary">{overview.rpcEndpointLabel}</span>
               </span>
             </>
           )}
@@ -48,10 +48,10 @@ export function Footer() {
           {overview && (
             <>
               <span className="hidden sm:inline">
-                Vault TVL <strong className="font-medium text-[#F3F5F8]">{formatUsd(overview.stats.vaultTvlUsd)}</strong>
+                Vault TVL <strong className="font-medium text-fg">{formatUsd(overview.stats.vaultTvlUsd)}</strong>
               </span>
               <span className="hidden md:inline">
-                Free <strong className="font-medium text-[#10B981]">{formatUsd(overview.stats.freeLiquidityUsd)}</strong>
+                Free <strong className="font-medium text-long">{formatUsd(overview.stats.freeLiquidityUsd)}</strong>
               </span>
             </>
           )}
@@ -62,7 +62,7 @@ export function Footer() {
                 target="_blank"
                 rel="noreferrer"
                 title="View vault on Explorer"
-                className="transition-colors hover:text-[#F3F4F8]"
+                className="hidden transition-colors hover:text-fg sm:inline"
               >
                 Vault {shortenAddress(overview.vault.address, 4, 4)} ↗
               </a>
@@ -71,7 +71,7 @@ export function Footer() {
                 target="_blank"
                 rel="noreferrer"
                 title="View CALP mint on Explorer"
-                className="transition-colors hover:text-[#F3F4F8]"
+                className="hidden transition-colors hover:text-fg sm:inline"
               >
                 CALP mint {shortenAddress(overview.vault.shareMint, 4, 4)} ↗
               </a>
@@ -81,7 +81,7 @@ export function Footer() {
             href={explorerAddressUrl(programId, network)}
             target="_blank"
             rel="noreferrer"
-            className="transition-colors hover:text-[#F3F5F8]"
+            className="transition-colors hover:text-fg"
           >
             Program 9aoA…S7m1 ↗
           </a>

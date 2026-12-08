@@ -67,7 +67,7 @@ export function Select({
         <span className="truncate">{selected?.label ?? placeholder}</span>
         <ChevronDown
           aria-hidden="true"
-          className={`h-3.5 w-3.5 shrink-0 text-[#9c9cb4] transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 text-fg-secondary transition-transform duration-150 ${
             open ? "rotate-180" : ""
           }`}
         />
@@ -77,7 +77,7 @@ export function Select({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute left-0 z-50 mt-1.5 w-max min-w-full overflow-hidden rounded-[9px] border border-[#2d2d45] bg-[#171725] py-1 shadow-[0_14px_32px_rgba(0,0,0,0.52)] ${menuClassName}`}
+          className={`absolute left-0 z-50 mt-1.5 w-max min-w-full overflow-hidden rounded-[9px] border border-line-strong bg-surface py-1 shadow-[0_14px_32px_rgba(0,0,0,0.52)] ${menuClassName}`}
         >
           {options.map((opt) => {
             const active = opt.value === value;
@@ -93,12 +93,12 @@ export function Select({
                 }}
                 className={`flex w-full items-center justify-between gap-3 whitespace-nowrap px-3 py-1.5 text-left text-[13px] transition-colors ${
                   active
-                    ? "bg-[#25253c] font-medium text-[#F3F4F8]"
-                    : "text-[#b8b8ce] hover:bg-[#202034] hover:text-[#F3F4F8]"
+                    ? "bg-raised font-medium text-fg"
+                    : "text-fg-soft hover:bg-elevated hover:text-fg"
                 }`}
               >
                 <span>{opt.label}</span>
-                {active && <Check className="h-3 w-3 shrink-0 text-[#F3F4F8]" />}
+                {active && <Check className="h-3 w-3 shrink-0 text-fg" />}
               </button>
             );
           })}

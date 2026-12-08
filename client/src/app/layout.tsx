@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${inter.className} ${inter.variable} ${spaceGrotesk.variable} dark`}>
-      <body className="min-h-screen bg-[#0f0f1b] text-[#F3F4F8] antialiased selection:bg-[#EA6A32]/30 selection:text-white">
+      <body className="min-h-screen bg-void text-fg antialiased selection:bg-accent/30 selection:text-white">
         <WalletProvider>
           <RouteShell>
             <Navbar />

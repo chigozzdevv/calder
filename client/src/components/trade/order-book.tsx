@@ -14,7 +14,7 @@ interface OrderBookPanelProps {
 export function OrderBookPanel({ orderBook, mode, view = "book" }: OrderBookPanelProps) {
   if (view === "depth") {
     return (
-      <div className="flex flex-1 flex-col bg-[#0f0f1b] p-2">
+      <div className="flex flex-1 flex-col bg-void p-2">
         <DepthChart orderBook={orderBook} mode={mode} height={420} />
       </div>
     );
@@ -26,8 +26,8 @@ export function OrderBookPanel({ orderBook, mode, view = "book" }: OrderBookPane
   const bidSharePct = Math.round((orderBook.bidDepthUsd / totalDepth) * 100);
 
   return (
-    <div className="flex flex-1 flex-col bg-[#0f0f1b] pb-1.5">
-      <div className="grid grid-cols-3 px-3.5 pt-2.5 pb-1.5 text-[10px] font-medium uppercase tracking-[0.04em] text-[#637082]">
+    <div className="flex flex-1 flex-col bg-void pb-1.5">
+      <div className="grid grid-cols-3 px-3.5 pt-2.5 pb-1.5 text-[10px] font-medium uppercase tracking-[0.04em] text-fg-muted">
         <span>Price</span>
         <span className="text-right">{mode === "event" ? "Shares" : "Size"}</span>
         <span className="text-right">Total</span>
@@ -40,14 +40,14 @@ export function OrderBookPanel({ orderBook, mode, view = "book" }: OrderBookPane
             className="relative grid grid-cols-3 items-center px-3.5 py-[3.5px] text-[11px] tabular-nums transition-colors hover:bg-white/[0.03]"
           >
             <div
-              className="pointer-events-none absolute inset-y-0 right-0 bg-[#EF5350]/[0.11]"
+              className="pointer-events-none absolute inset-y-0 right-0 bg-short/[0.11]"
               style={{ width: `${level.widthPct}%` }}
             />
-            <span className="relative z-10 text-[#EF5350]">{formatPrice(level.price, mode)}</span>
-            <span className="relative z-10 text-right text-[#D8E0EB]">
+            <span className="relative z-10 text-short">{formatPrice(level.price, mode)}</span>
+            <span className="relative z-10 text-right text-fg-soft">
               {mode === "event" ? level.size.toFixed(0) : formatUsd(level.size, { compact: true })}
             </span>
-            <span className="relative z-10 text-right text-[#8A97AA]">
+            <span className="relative z-10 text-right text-fg-secondary">
               {formatUsd(level.total, { compact: true })}
             </span>
           </div>
@@ -56,11 +56,11 @@ export function OrderBookPanel({ orderBook, mode, view = "book" }: OrderBookPane
 
       <div className="my-1 border-y border-white/[0.07] bg-white/[0.02] px-3.5 py-2">
         <div className="flex items-center justify-between text-xs tabular-nums">
-          <strong className="font-semibold text-[#F3F5F8]">{formatPrice(orderBook.midPrice, mode)}</strong>
-          <span className="text-[11px] text-[#637082]">Spread {orderBook.spreadBps.toFixed(1)} bps</span>
+          <strong className="font-semibold text-fg">{formatPrice(orderBook.midPrice, mode)}</strong>
+          <span className="text-[11px] text-fg-muted">Spread {orderBook.spreadBps.toFixed(1)} bps</span>
         </div>
-        <div className="mt-1.5 flex h-1 overflow-hidden rounded-full bg-[#EF5350]/30">
-          <div className="h-full bg-[#26A69A]" style={{ width: `${bidSharePct}%` }} />
+        <div className="mt-1.5 flex h-1 overflow-hidden rounded-full bg-short/30">
+          <div className="h-full bg-long" style={{ width: `${bidSharePct}%` }} />
         </div>
       </div>
 
@@ -71,14 +71,14 @@ export function OrderBookPanel({ orderBook, mode, view = "book" }: OrderBookPane
             className="relative grid grid-cols-3 items-center px-3.5 py-[3.5px] text-[11px] tabular-nums transition-colors hover:bg-white/[0.03]"
           >
             <div
-              className="pointer-events-none absolute inset-y-0 right-0 bg-[#26A69A]/[0.11]"
+              className="pointer-events-none absolute inset-y-0 right-0 bg-long/[0.11]"
               style={{ width: `${level.widthPct}%` }}
             />
-            <span className="relative z-10 text-[#26A69A]">{formatPrice(level.price, mode)}</span>
-            <span className="relative z-10 text-right text-[#D8E0EB]">
+            <span className="relative z-10 text-long">{formatPrice(level.price, mode)}</span>
+            <span className="relative z-10 text-right text-fg-soft">
               {mode === "event" ? level.size.toFixed(0) : formatUsd(level.size, { compact: true })}
             </span>
-            <span className="relative z-10 text-right text-[#8A97AA]">
+            <span className="relative z-10 text-right text-fg-secondary">
               {formatUsd(level.total, { compact: true })}
             </span>
           </div>

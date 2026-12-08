@@ -71,7 +71,7 @@ export function DepthChart({ orderBook, mode, height = 430 }: DepthChartProps) {
 
   if (!chartData) {
     return (
-      <div className="flex h-64 items-center justify-center text-xs text-[#637082]">
+      <div className="flex h-64 items-center justify-center text-xs text-fg-muted">
         No depth levels available.
       </div>
     );
@@ -83,16 +83,16 @@ export function DepthChart({ orderBook, mode, height = 430 }: DepthChartProps) {
     <div className="flex h-full flex-col justify-between p-3 select-none">
       <div className="flex items-center justify-between text-[11px]">
         {hovered ? (
-          <span className="font-mono-num text-[#F3F5F8]">
-            <strong className={hovered.side === "bid" ? "text-[#10B981]" : "text-[#F43F5E]"}>
+          <span className="font-mono-num text-fg">
+            <strong className={hovered.side === "bid" ? "text-long" : "text-short"}>
               {hovered.side === "bid" ? "Bid" : "Ask"} {formatPrice(hovered.price, mode)}
             </strong>{" "}
             · {formatUsd(hovered.depth, { compact: true })}
           </span>
         ) : (
-          <span className="font-mono-num text-[#8A97AA]">Mid {formatPrice(orderBook.midPrice, mode)}</span>
+          <span className="font-mono-num text-fg-secondary">Mid {formatPrice(orderBook.midPrice, mode)}</span>
         )}
-        <span className="font-mono-num text-[#637082]">
+        <span className="font-mono-num text-fg-muted">
           {formatUsd(orderBook.bidDepthUsd + orderBook.askDepthUsd, { compact: true })}
         </span>
       </div>
@@ -118,23 +118,23 @@ export function DepthChart({ orderBook, mode, height = 430 }: DepthChartProps) {
       >
         <defs>
           <linearGradient id="calderBidFill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#10B981" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#26A69A" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#26A69A" stopOpacity="0.02" />
           </linearGradient>
           <linearGradient id="calderAskFill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#F43F5E" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#F43F5E" stopOpacity="0.02" />
+            <stop offset="0%" stopColor="#EF5350" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#EF5350" stopOpacity="0.02" />
           </linearGradient>
         </defs>
 
         {chartData.bidSvg.area && <polygon points={chartData.bidSvg.area} fill="url(#calderBidFill)" />}
         {chartData.bidSvg.line && (
-          <polyline fill="none" stroke="#10B981" strokeWidth="1.75" points={chartData.bidSvg.line} />
+          <polyline fill="none" stroke="#26A69A" strokeWidth="1.75" points={chartData.bidSvg.line} />
         )}
 
         {chartData.askSvg.area && <polygon points={chartData.askSvg.area} fill="url(#calderAskFill)" />}
         {chartData.askSvg.line && (
-          <polyline fill="none" stroke="#F43F5E" strokeWidth="1.75" points={chartData.askSvg.line} />
+          <polyline fill="none" stroke="#EF5350" strokeWidth="1.75" points={chartData.askSvg.line} />
         )}
 
         <line
@@ -152,7 +152,7 @@ export function DepthChart({ orderBook, mode, height = 430 }: DepthChartProps) {
             cx={chartData.toX(hovered.price)}
             cy={chartData.toY(hovered.depth)}
             r="3.5"
-            fill={hovered.side === "bid" ? "#10B981" : "#F43F5E"}
+            fill={hovered.side === "bid" ? "#26A69A" : "#EF5350"}
             stroke="#0f0f1b"
             strokeWidth="1.5"
           />

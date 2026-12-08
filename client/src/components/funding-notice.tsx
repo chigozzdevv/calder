@@ -2,7 +2,7 @@
 
 import { useWallet } from "@/components/wallet-provider";
 
-const link = "text-[#F3F5F8] underline underline-offset-2 hover:text-white";
+const link = "text-fg underline underline-offset-2 hover:text-white";
 
 export function FundingNotice() {
   const { walletAddress, portfolio } = useWallet();
@@ -11,7 +11,7 @@ export function FundingNotice() {
   const needsUsdc = portfolio.usdcBalance < 10;
   if (!needsSol && !needsUsdc) return null;
   return (
-    <p className="text-[11px] leading-relaxed text-[#8A97AA]">
+    <p className="text-[11px] leading-relaxed text-fg-secondary">
       This wallet needs devnet
       {needsSol && (
         <>

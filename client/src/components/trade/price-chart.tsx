@@ -642,8 +642,8 @@ export function PriceChart({
     <div
       className={
         fullscreen
-          ? "fixed inset-0 z-50 flex flex-col bg-[#0f0f1b]"
-          : "flex flex-1 flex-col bg-[#0f0f1b]"
+          ? "fixed inset-0 z-50 flex flex-col bg-void"
+          : "flex flex-1 flex-col bg-void"
       }
     >
       {/* Chart toolbar */}
@@ -658,21 +658,21 @@ export function PriceChart({
                 onClick={() => onIntervalChange(tf)}
                 className={`rounded px-2 py-1 text-[11px] font-medium tabular-nums transition-colors ${
                   interval === tf
-                    ? "bg-white/[0.08] text-[#F3F5F8]"
-                    : "text-[#8A97AA] hover:text-[#F3F5F8]"
+                    ? "bg-white/[0.08] text-fg"
+                    : "text-fg-secondary hover:text-fg"
                 }`}
               >
                 {tf}
               </button>
             ))
           ) : (
-            <span className="px-1 text-[11px] font-medium text-[#8A97AA]">{interval}</span>
+            <span className="px-1 text-[11px] font-medium text-fg-secondary">{interval}</span>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
           {(loading || loadingMore) && (
-            <span className="text-[10px] text-[#637082]">
+            <span className="text-[10px] text-fg-muted">
               {loadingMore ? "Loading history…" : "Loading…"}
             </span>
           )}
@@ -684,22 +684,22 @@ export function PriceChart({
               onClick={() => setIndicatorMenuOpen((v) => !v)}
               className={`flex items-center gap-1.5 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
                 indicators.length > 0 || indicatorMenuOpen
-                  ? "bg-white/[0.08] text-[#F3F5F8]"
-                  : "text-[#8A97AA] hover:bg-white/[0.04] hover:text-[#F3F5F8]"
+                  ? "bg-white/[0.08] text-fg"
+                  : "text-fg-secondary hover:bg-white/[0.04] hover:text-fg"
               }`}
             >
               <Activity className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Indicators</span>
               {indicators.length > 0 && (
-                <span className="rounded bg-[#EA6A32]/20 px-1 text-[10px] font-semibold text-[#EA6A32]">
+                <span className="rounded bg-accent/20 px-1 text-[10px] font-semibold text-accent">
                   {indicators.length}
                 </span>
               )}
             </button>
 
             {indicatorMenuOpen && (
-              <div className="absolute right-0 top-full z-40 mt-1 w-56 rounded-lg border border-[#2d2d45] bg-[#171725] p-1.5 shadow-2xl">
-                <div className="mb-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#637082]">
+              <div className="absolute right-0 top-full z-40 mt-1 w-56 rounded-lg border border-line-strong bg-surface p-1.5 shadow-2xl">
+                <div className="mb-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-fg-muted">
                   Indicators
                 </div>
                 {AVAILABLE_INDICATORS.map((ind) => {
@@ -715,17 +715,17 @@ export function PriceChart({
                         <span
                           className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
                             active
-                              ? "border-[#EA6A32] bg-[#EA6A32] text-[#0f0f1b]"
+                              ? "border-accent bg-accent text-void"
                               : "border-white/[0.2]"
                           }`}
                         >
                           {active && <Check className="h-2.5 w-2.5 stroke-[3]" />}
                         </span>
-                        <span className={active ? "font-medium text-[#F3F5F8]" : "text-[#D8E0EB]"}>
+                        <span className={active ? "font-medium text-fg" : "text-fg-soft"}>
                           {ind.label}
                         </span>
                       </span>
-                      <span className="text-[10px] text-[#637082]">{ind.pane}</span>
+                      <span className="text-[10px] text-fg-muted">{ind.pane}</span>
                     </button>
                   );
                 })}
@@ -737,7 +737,7 @@ export function PriceChart({
             type="button"
             title="Reset chart view"
             onClick={handleReset}
-            className="rounded p-1.5 text-[#8A97AA] transition-colors hover:bg-white/[0.05] hover:text-[#F3F5F8]"
+            className="rounded p-1.5 text-fg-secondary transition-colors hover:bg-white/[0.05] hover:text-fg"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -745,7 +745,7 @@ export function PriceChart({
             type="button"
             title={fullscreen ? "Exit fullscreen" : "Fullscreen chart"}
             onClick={() => setFullscreen((v) => !v)}
-            className="rounded p-1.5 text-[#8A97AA] transition-colors hover:bg-white/[0.05] hover:text-[#F3F5F8]"
+            className="rounded p-1.5 text-fg-secondary transition-colors hover:bg-white/[0.05] hover:text-fg"
           >
             {fullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
@@ -759,20 +759,20 @@ export function PriceChart({
             title={sourceLabel || undefined}
             className="pointer-events-none absolute left-3.5 top-2 z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] tabular-nums"
           >
-            <span className="text-[#8A97AA]">
-              O <strong className="font-medium text-[#F3F5F8]">{formatChartPrice(shown.open, mode)}</strong>
+            <span className="text-fg-secondary">
+              O <strong className="font-medium text-fg">{formatChartPrice(shown.open, mode)}</strong>
             </span>
-            <span className="text-[#8A97AA]">
-              H <strong className="font-medium text-[#26A69A]">{formatChartPrice(shown.high, mode)}</strong>
+            <span className="text-fg-secondary">
+              H <strong className="font-medium text-long">{formatChartPrice(shown.high, mode)}</strong>
             </span>
-            <span className="text-[#8A97AA]">
-              L <strong className="font-medium text-[#EF5350]">{formatChartPrice(shown.low, mode)}</strong>
+            <span className="text-fg-secondary">
+              L <strong className="font-medium text-short">{formatChartPrice(shown.low, mode)}</strong>
             </span>
-            <span className="text-[#8A97AA]">
-              C <strong className="font-medium text-[#F3F5F8]">{formatChartPrice(shown.close, mode)}</strong>
+            <span className="text-fg-secondary">
+              C <strong className="font-medium text-fg">{formatChartPrice(shown.close, mode)}</strong>
             </span>
             {candleDeltaPct !== null && (
-              <span className={candleDeltaPct >= 0 ? "text-[#26A69A]" : "text-[#EF5350]"}>
+              <span className={candleDeltaPct >= 0 ? "text-long" : "text-short"}>
                 {formatPercent(candleDeltaPct, { signed: true })}
               </span>
             )}

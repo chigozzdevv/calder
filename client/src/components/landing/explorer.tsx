@@ -42,11 +42,11 @@ type MarketSortKey = "price" | "liquidity" | "oi" | "fee";
 
 const PAGE_SIZE = 50;
 
-const GREEN_PILL = "border-[#087940] bg-[#082619] text-[#10B981]";
+const GREEN_PILL = "border-[#1c5a53] bg-[#0b2320] text-long";
 const BLUE_PILL = "border-[#2d5a92] bg-[#101f32] text-[#7eb5ff]";
-const AMBER_PILL = "border-[#9c4c00] bg-[#352000] text-[#ffb000]";
+const AMBER_PILL = "border-[#9c4c00] bg-[#352000] text-amber";
 const RED_PILL = "border-[#8a3643] bg-[#30181d] text-[#ff7581]";
-const NEUTRAL_PILL = "border-[#34334c] bg-[#201f33] text-[#a8a8be]";
+const NEUTRAL_PILL = "border-line-strong bg-elevated text-fg-soft";
 
 const STATUS_STYLE: Record<string, [string, LucideIcon, string]> = {
   active: [GREEN_PILL, CircleCheck, "Active"],
@@ -111,12 +111,12 @@ function IdentifierCell({
           rel={external ? "noreferrer" : undefined}
           onClick={(e) => e.stopPropagation()}
           title={value}
-          className="inline-flex items-center gap-2 text-xs text-[#d6d6e6] hover:text-[#F3F4F8]"
+          className="inline-flex items-center gap-2 text-xs text-fg-soft hover:text-fg"
         >
           {inner}
         </Link>
       ) : (
-        <span title={value} className="inline-flex items-center gap-2 text-xs text-[#d6d6e6]">
+        <span title={value} className="inline-flex items-center gap-2 text-xs text-fg-soft">
           {inner}
         </span>
       )}
@@ -124,9 +124,9 @@ function IdentifierCell({
         type="button"
         title="Copy address"
         onClick={(e) => onCopy(e, value)}
-        className="rounded p-1 text-[#7c7c98] transition-colors hover:bg-white/[0.06] hover:text-[#F3F4F8]"
+        className="rounded p-1 text-fg-muted transition-colors hover:bg-white/[0.06] hover:text-fg"
       >
-        {copied ? <Check className="h-3 w-3 text-[#10B981]" /> : <Copy className="h-3 w-3" />}
+        {copied ? <Check className="h-3 w-3 text-long" /> : <Copy className="h-3 w-3" />}
       </button>
     </span>
   );
@@ -235,16 +235,16 @@ export function MarketExplorer({
 
   const sortIcon = (key: MarketSortKey) => {
     if (sortKey !== key) return <ArrowUpDown className="h-3 w-3 opacity-50" />;
-    return sortDir === -1 ? <ArrowDown className="h-3 w-3 text-[#F3F4F8]" /> : <ArrowUp className="h-3 w-3 text-[#F3F4F8]" />;
+    return sortDir === -1 ? <ArrowDown className="h-3 w-3 text-fg" /> : <ArrowUp className="h-3 w-3 text-fg" />;
   };
 
   const renderOrderRow = (order: OrderExplorerItem) => (
     <tr
       key={order.id}
       onClick={() => router.push(order.marketHref)}
-      className="group cursor-pointer transition-colors hover:bg-[#1e1e31]"
+      className="group cursor-pointer transition-colors hover:bg-elevated"
     >
-      <td className="sticky left-0 z-10 h-[42px] border-b border-r border-[#232336] bg-[#171725] px-3 py-2 pl-4 sm:pl-5 whitespace-nowrap shadow-[6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-[#1e1e31] xl:border-r-0 xl:shadow-none">
+      <td className="sticky left-0 z-10 h-[42px] border-b border-r border-line bg-surface px-3 py-2 pl-4 sm:pl-5 whitespace-nowrap shadow-[6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-elevated xl:border-r-0 xl:shadow-none">
         <IdentifierCell
           value={order.id}
           href={order.txSignature ? explorerTxUrl(order.txSignature, overview?.network) : undefined}
@@ -255,52 +255,52 @@ export function MarketExplorer({
         />
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 whitespace-nowrap">
-        <span className="block max-w-[260px] truncate text-xs font-medium text-[#F3F4F8]">{order.marketSymbol}</span>
+      <td className="h-[42px] border-b border-line px-3 py-2 whitespace-nowrap">
+        <span className="block max-w-[260px] truncate text-xs font-medium text-fg">{order.marketSymbol}</span>
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 whitespace-nowrap">
+      <td className="h-[42px] border-b border-line px-3 py-2 whitespace-nowrap">
         <span
           className={`text-xs font-semibold ${
-            order.sideLabel === "Long" || order.sideLabel === "YES" ? "text-[#10B981]" : "text-[#EF5350]"
+            order.sideLabel === "Long" || order.sideLabel === "YES" ? "text-long" : "text-short"
           }`}
         >
           {order.sideLabel}
         </span>
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 whitespace-nowrap">
+      <td className="h-[42px] border-b border-line px-3 py-2 whitespace-nowrap">
         <StatusPill status={order.status} />
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 text-xs tabular-nums text-[#d6d6e6] whitespace-nowrap">
+      <td className="h-[42px] border-b border-line px-3 py-2 text-xs tabular-nums text-fg-soft whitespace-nowrap">
         {order.kind === "event" ? `${order.sizeUsd.toFixed(2)} shares` : formatUsd(order.sizeUsd)}
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 text-xs tabular-nums text-[#9c9cb4] whitespace-nowrap">
+      <td className="h-[42px] border-b border-line px-3 py-2 text-xs tabular-nums text-fg-secondary whitespace-nowrap">
         {order.collateralUsd !== null ? formatUsd(order.collateralUsd) : "—"}
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 text-xs tabular-nums text-[#d6d6e6] whitespace-nowrap">
+      <td className="h-[42px] border-b border-line px-3 py-2 text-xs tabular-nums text-fg-soft whitespace-nowrap">
         {order.entryPrice !== null ? formatPrice(order.entryPrice, order.kind) : "—"}
         {order.exitPrice !== null && (
-          <span className="text-[#9c9cb4]"> → {formatPrice(order.exitPrice, order.kind)}</span>
+          <span className="text-fg-secondary"> → {formatPrice(order.exitPrice, order.kind)}</span>
         )}
       </td>
 
       <td
-        className={`h-[42px] border-b border-[#232336] px-3 py-2 text-xs font-medium tabular-nums whitespace-nowrap ${
+        className={`h-[42px] border-b border-line px-3 py-2 text-xs font-medium tabular-nums whitespace-nowrap ${
           order.pnlUsd === null
-            ? "text-[#7c7c98]"
+            ? "text-fg-muted"
             : order.pnlUsd >= 0
-              ? "text-[#10B981]"
-              : "text-[#EF5350]"
+              ? "text-long"
+              : "text-short"
         }`}
       >
         {order.pnlUsd !== null ? formatUsd(order.pnlUsd, { signed: true }) : "—"}
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 whitespace-nowrap">
+      <td className="h-[42px] border-b border-line px-3 py-2 whitespace-nowrap">
         {order.owner ? (
           <IdentifierCell
             value={order.owner}
@@ -310,11 +310,11 @@ export function MarketExplorer({
             onCopy={handleCopy}
           />
         ) : (
-          <span className="text-xs text-[#7c7c98]">—</span>
+          <span className="text-xs text-fg-muted">—</span>
         )}
       </td>
 
-      <td className="h-[42px] border-b border-[#232336] px-3 py-2 pr-5 text-xs tabular-nums text-[#9c9cb4] whitespace-nowrap">
+      <td className="h-[42px] border-b border-line px-3 py-2 pr-5 text-xs tabular-nums text-fg-secondary whitespace-nowrap">
         {order.timestamp ? formatRelativeTime(order.timestamp) : "—"}
       </td>
     </tr>
@@ -325,8 +325,8 @@ export function MarketExplorer({
       {/* 3-zone toolbar: Search+count | Tabs | Status+Pagination aligned on one row from lg upward */}
       <div className="mb-3.5 flex shrink-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-3 xl:gap-4">
         {/* Search bar with inline result count pill */}
-        <label className="m-0 flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[10px] border border-[#32324a] bg-[#242436] px-3 focus-within:border-[#EA6A32]/75 lg:min-w-[185px] lg:max-w-[300px] lg:flex-1">
-          <Filter aria-hidden="true" size={15} className="shrink-0 text-[#8f8fa8]" />
+        <label className="m-0 flex h-[38px] w-full min-w-0 items-center gap-2 rounded-[10px] border border-line-strong bg-elevated px-3 focus-within:border-accent/75 lg:min-w-[185px] lg:max-w-[300px] lg:flex-1">
+          <Filter aria-hidden="true" size={15} className="shrink-0 text-fg-secondary" />
           <input
             type="search"
             value={query}
@@ -335,9 +335,9 @@ export function MarketExplorer({
               setPage(0);
             }}
             placeholder={tab === "orders" ? "Filter orders" : "Filter markets"}
-            className="h-6 w-full min-w-[70px] border-0 bg-transparent text-[13px] leading-6 text-[#F3F4F8] placeholder:text-[#8f8fa8] outline-none xl:text-sm"
+            className="h-6 w-full min-w-[70px] border-0 bg-transparent text-[13px] leading-6 text-fg placeholder:text-fg-secondary outline-none xl:text-sm"
           />
-          <span className="shrink-0 rounded-md bg-[#34344d] px-2 py-0.5 text-center text-[11px] leading-[1.2] whitespace-nowrap tabular-nums text-[#c4c4d8] xl:px-2.5 xl:py-1 xl:text-xs">
+          <span className="shrink-0 rounded-md bg-raised px-2 py-0.5 text-center text-[11px] leading-[1.2] whitespace-nowrap tabular-nums text-fg-soft xl:px-2.5 xl:py-1 xl:text-xs">
             {(tab === "orders" ? !orders : !overview)
               ? "—"
               : `${totalCount} result${totalCount === 1 ? "" : "s"}`}
@@ -348,7 +348,7 @@ export function MarketExplorer({
         <div
           role="tablist"
           aria-label="Explore Calder"
-          className="flex flex-wrap items-center justify-center gap-4 lg:shrink-0 lg:flex-nowrap xl:gap-5"
+          className="flex flex-wrap items-center justify-center gap-4 max-sm:flex-nowrap max-sm:justify-start max-sm:gap-3.5 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] lg:shrink-0 lg:flex-nowrap xl:gap-5"
         >
           {(
             [
@@ -375,11 +375,11 @@ export function MarketExplorer({
                 aria-selected={active}
                 onClick={() => handleTabChange(item.id)}
                 className={`flex min-h-[38px] items-center gap-1.5 whitespace-nowrap border-0 bg-transparent py-1 text-[13.5px] transition-colors xl:gap-2 xl:text-[15px] ${
-                  active ? "font-medium text-[#EA6A32]" : "text-[#9c9cb4] hover:text-[#F3F4F8]"
+                  active ? "font-medium text-accent" : "text-fg-secondary hover:text-fg"
                 }`}
               >
                 <span>{item.label}</span>
-                <span className="rounded-[5px] bg-[#232336] px-[5px] py-[2px] text-[11px] leading-none tabular-nums text-[#9c9cb4]">
+                <span className="rounded-[5px] bg-line px-[5px] py-[2px] text-[11px] leading-none tabular-nums text-fg-secondary">
                   {item.count ?? "—"}
                 </span>
               </button>
@@ -413,7 +413,7 @@ export function MarketExplorer({
                     { value: "settled", label: "Settled" },
                   ]
             }
-            className="h-[38px] rounded-[9px] border border-[#2b2b42] bg-[#171725] text-[13px] leading-[1.3] text-[#c4c4d8] hover:border-[#3e3e5c] hover:text-[#F3F4F8] focus-visible:border-[#535275]"
+            className="h-[38px] rounded-[9px] border border-line-strong bg-surface text-[13px] leading-[1.3] text-fg-soft hover:border-line-hover hover:text-fg focus-visible:border-line-hover"
           />
 
           <div className="flex shrink-0 gap-1.5" aria-label="Pagination">
@@ -432,7 +432,7 @@ export function MarketExplorer({
                   setPage(target);
                   scrollTableTop();
                 }}
-                className="grid h-[38px] w-[36px] place-items-center rounded-[10px] border border-[#2b2b42] bg-[#171725] text-[#d6d6e6] transition-colors hover:border-[#3e3e5c] hover:bg-[#212135] disabled:opacity-32 xl:w-[38px]"
+                className="grid h-[38px] w-[36px] place-items-center rounded-[10px] border border-line-strong bg-surface text-fg-soft transition-colors hover:border-line-hover hover:bg-elevated disabled:opacity-32 xl:w-[38px]"
               >
                 <Icon aria-hidden="true" size={16} />
               </button>
@@ -444,29 +444,29 @@ export function MarketExplorer({
       {/* Independently scrollable table container with sticky header stretching flush to footer */}
       <div
         ref={tableContainerRef}
-        className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-t-[16px] border-x border-t border-[#26263b] bg-[#171725]"
+        className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-t-2xl border-x border-t border-line bg-surface"
       >
         {tab === "orders" ? (
           <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left text-xs leading-[1.4]">
-            <thead className="sticky top-0 z-20 bg-[#121221]">
-              <tr className="text-[13px] font-medium text-[#8f8fa8]">
-                <th className="sticky top-0 left-0 z-30 border-b border-r border-[#232336] bg-[#121221] px-3 py-3 pl-4 sm:pl-5 font-medium whitespace-nowrap xl:border-r-0">Order</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Market</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Side</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Status</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Size</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Collateral</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Price</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">PnL</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Trader</th>
-                <th className="border-b border-[#232336] px-3 py-3 pr-5 font-medium whitespace-nowrap">Created</th>
+            <thead className="sticky top-0 z-20 bg-inset">
+              <tr className="text-[13px] font-medium text-fg-secondary">
+                <th className="sticky top-0 left-0 z-30 border-b border-r border-line bg-inset px-3 py-3 pl-4 sm:pl-5 font-medium whitespace-nowrap xl:border-r-0">Order</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Market</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Side</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Size</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Collateral</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Price</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">PnL</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Trader</th>
+                <th className="border-b border-line px-3 py-3 pr-5 font-medium whitespace-nowrap">Created</th>
               </tr>
             </thead>
             <tbody className="[&>tr:last-child>td]:border-b-0">
               {pagedOrders.map(renderOrderRow)}
               {pagedOrders.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="p-10 text-center text-xs text-[#7c7c98]">
+                  <td colSpan={10} className="p-10 text-center text-xs text-fg-muted">
                     {orders ? "No matching orders." : "Loading orders…"}
                   </td>
                 </tr>
@@ -475,55 +475,55 @@ export function MarketExplorer({
           </table>
         ) : (
           <table className="w-full min-w-[940px] border-separate border-spacing-0 text-left text-xs leading-[1.4]">
-            <thead className="sticky top-0 z-20 bg-[#121221]">
-              <tr className="text-[13px] font-medium text-[#8f8fa8]">
-                <th className="sticky top-0 left-0 z-30 border-b border-r border-[#232336] bg-[#121221] px-3 py-3 pl-4 sm:pl-5 font-medium whitespace-nowrap xl:border-r-0">
+            <thead className="sticky top-0 z-20 bg-inset">
+              <tr className="text-[13px] font-medium text-fg-secondary">
+                <th className="sticky top-0 left-0 z-30 border-b border-r border-line bg-inset px-3 py-3 pl-4 sm:pl-5 font-medium whitespace-nowrap xl:border-r-0">
                   Market
                 </th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Feed</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Trend</th>
-                <th className="border-b border-[#232336] px-3 py-3 font-medium whitespace-nowrap">Status</th>
-                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Feed</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Trend</th>
+                <th className="border-b border-line px-3 py-3 font-medium whitespace-nowrap">Status</th>
+                <th className="border-b border-line px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("price")}
-                    className="inline-flex items-center gap-1 hover:text-[#F3F4F8]"
+                    className="inline-flex items-center gap-1 hover:text-fg"
                   >
                     <span>Price</span>
                     {sortIcon("price")}
                   </button>
                 </th>
-                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
+                <th className="border-b border-line px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("liquidity")}
-                    className="inline-flex items-center gap-1 hover:text-[#F3F4F8]"
+                    className="inline-flex items-center gap-1 hover:text-fg"
                   >
                     <span>Liquidity</span>
                     {sortIcon("liquidity")}
                   </button>
                 </th>
-                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
+                <th className="border-b border-line px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("oi")}
-                    className="inline-flex items-center gap-1 hover:text-[#F3F4F8]"
+                    className="inline-flex items-center gap-1 hover:text-fg"
                   >
                     <span>Open Interest</span>
                     {sortIcon("oi")}
                   </button>
                 </th>
-                <th className="border-b border-[#232336] px-3 py-3 text-right font-medium whitespace-nowrap">
+                <th className="border-b border-line px-3 py-3 text-right font-medium whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => handleSort("fee")}
-                    className="inline-flex items-center gap-1 hover:text-[#F3F4F8]"
+                    className="inline-flex items-center gap-1 hover:text-fg"
                   >
                     <span>Fee</span>
                     {sortIcon("fee")}
                   </button>
                 </th>
-                <th className="sticky top-0 right-0 z-30 border-b border-l border-[#232336] bg-[#121221] px-2.5 py-3 pr-3.5 text-right font-medium whitespace-nowrap sm:px-3 sm:pr-5 xl:border-l-0" />
+                <th className="sticky top-0 right-0 z-30 border-b border-l border-line bg-inset px-2.5 py-3 pr-3.5 text-right font-medium whitespace-nowrap sm:px-3 sm:pr-5 xl:border-l-0" />
               </tr>
             </thead>
             <tbody className="[&>tr:last-child>td]:border-b-0">
@@ -538,37 +538,37 @@ export function MarketExplorer({
                   <tr
                     key={market.id}
                     onClick={() => router.push(market.href)}
-                    className="group cursor-pointer transition-colors hover:bg-[#1e1e31]"
+                    className="group cursor-pointer transition-colors hover:bg-elevated"
                   >
-                    <td className="sticky left-0 z-10 h-[58px] border-b border-r border-[#232336] bg-[#171725] px-3 py-2.5 pl-4 sm:pl-5 whitespace-nowrap shadow-[6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-[#1e1e31] xl:border-r-0 xl:shadow-none">
+                    <td className="sticky left-0 z-10 h-[58px] border-b border-r border-line bg-surface px-3 py-2.5 pl-4 sm:pl-5 whitespace-nowrap shadow-[6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-elevated xl:border-r-0 xl:shadow-none">
                       <div className="max-w-[145px] sm:max-w-[220px] lg:max-w-[340px]">
-                        <div className="truncate text-[13px] font-medium text-[#F3F4F8]">{market.symbol}</div>
-                        <div className="truncate text-[11px] text-[#7c7c98]">{market.subtitle}</div>
+                        <div className="truncate text-[13px] font-medium text-fg">{market.symbol}</div>
+                        <div className="truncate text-[11px] text-fg-muted">{market.subtitle}</div>
                       </div>
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 whitespace-nowrap">
-                      <span className="inline-flex rounded-2xl border border-[#32314a] bg-[#1f1e32] px-[7px] py-[2px] text-[11px] leading-[1.2] text-[#b4b4c8]">
+                    <td className="h-[58px] border-b border-line px-3 py-2.5 whitespace-nowrap">
+                      <span className="inline-flex rounded-2xl border border-line-strong bg-elevated px-[7px] py-[2px] text-[11px] leading-[1.2] text-fg-soft">
                         {market.oracleLabel}
                       </span>
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 whitespace-nowrap">
+                    <td className="h-[58px] border-b border-line px-3 py-2.5 whitespace-nowrap">
                       <Sparkline values={market.sparkline} positive={positiveTrend} />
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 whitespace-nowrap">
+                    <td className="h-[58px] border-b border-line px-3 py-2.5 whitespace-nowrap">
                       <StatusPill status={market.status} />
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
-                      <div className="text-[13px] font-medium leading-[1.25] text-[#F3F4F8]">
+                    <td className="h-[58px] border-b border-line px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-[13px] font-medium leading-[1.25] text-fg">
                         {market.markPrice > 0 ? formatPrice(market.markPrice, market.kind) : "—"}
                       </div>
                       {market.change24hPct !== null && (
                         <div
                           className={`mt-0.5 text-[11px] leading-none ${
-                            market.change24hPct >= 0 ? "text-[#10B981]" : "text-[#EF5350]"
+                            market.change24hPct >= 0 ? "text-long" : "text-short"
                           }`}
                         >
                           {formatPercent(market.change24hPct, { signed: true })}
@@ -576,30 +576,30 @@ export function MarketExplorer({
                       )}
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 text-right tabular-nums text-[13px] font-medium text-[#F3F4F8] whitespace-nowrap">
+                    <td className="h-[58px] border-b border-line px-3 py-2.5 text-right tabular-nums text-[13px] font-medium text-fg whitespace-nowrap">
                       {formatUsd(market.liquidityUsd)}
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 text-right tabular-nums text-[13px] font-medium text-[#F3F4F8] whitespace-nowrap">
+                    <td className="h-[58px] border-b border-line px-3 py-2.5 text-right tabular-nums text-[13px] font-medium text-fg whitespace-nowrap">
                       {formatUsd(market.openInterestUsd)}
                     </td>
 
-                    <td className="h-[58px] border-b border-[#232336] px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
-                      <div className="text-[13px] font-medium leading-[1.25] text-[#F3F4F8]">
+                    <td className="h-[58px] border-b border-line px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      <div className="text-[13px] font-medium leading-[1.25] text-fg">
                         {formatBps(market.feeBps)}
                       </div>
                       {market.borrowAprPct !== null && (
-                        <div className="mt-0.5 text-[11px] leading-none text-[#7c7c98]">
+                        <div className="mt-0.5 text-[11px] leading-none text-fg-muted">
                           {market.borrowAprPct.toFixed(1)}% borrow
                         </div>
                       )}
                     </td>
 
-                    <td className="sticky right-0 z-10 h-[58px] border-b border-l border-[#232336] bg-[#171725] px-2.5 py-2.5 pr-3.5 text-right whitespace-nowrap shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-[#1e1e31] sm:px-3 sm:pr-5 xl:border-l-0 xl:shadow-none">
+                    <td className="sticky right-0 z-10 h-[58px] border-b border-l border-line bg-surface px-2.5 py-2.5 pr-3.5 text-right whitespace-nowrap shadow-[-6px_0_12px_-6px_rgba(0,0,0,0.45)] transition-colors group-hover:bg-elevated sm:px-3 sm:pr-5 xl:border-l-0 xl:shadow-none">
                       <Link
                         href={market.href}
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex h-8 items-center rounded-lg border border-[#35344e] bg-[#22203a] px-3 text-xs font-medium text-[#F3F4F8] transition-colors group-hover:border-[#EA6A32] group-hover:bg-[#EA6A32]/15 group-hover:text-[#EA6A32] sm:px-3.5"
+                        className="inline-flex h-8 items-center rounded-lg border border-line-strong bg-elevated px-3 text-xs font-medium text-fg transition-colors group-hover:border-accent group-hover:bg-accent/15 group-hover:text-accent sm:px-3.5"
                       >
                         {market.status === "active" ? "Trade" : "View"}
                       </Link>
@@ -610,7 +610,7 @@ export function MarketExplorer({
 
               {pagedMarkets.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="p-10 text-center text-xs text-[#7c7c98]">
+                  <td colSpan={9} className="p-10 text-center text-xs text-fg-muted">
                     {overview ? "No matching markets." : "Loading markets…"}
                   </td>
                 </tr>

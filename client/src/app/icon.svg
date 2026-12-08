@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" fill="none">
-  <rect width="360" height="360" rx="76" fill="#0f0f1b"/>
-  <g transform="translate(28 28) scale(0.844)">
-    <path fill="#EA6A32" d="M40 166L180 32L308 116L272 162L180 102L112 166Z"/>
-    <path fill="#EAE9E4" d="M40 194H112L180 258L272 198L308 244L180 328Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="8" fill="#0f0f1b"/>
+  <g transform="translate(4.32 4.32) scale(0.73)">
+    <path d="M21.2 23.8A9.5 9.5 0 1 1 21.2 8.2" stroke="#EA6A32" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="25.25" cy="16" r="3.5" fill="#F3F4F8"/>
   </g>
 </svg>
