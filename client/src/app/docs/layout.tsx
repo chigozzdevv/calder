@@ -1,21 +1,19 @@
 import React from "react";
-import { DocsNavigation } from "@/components/docs/docs-navigation";
+import { DocsMobileNav, DocsSidebar } from "@/components/docs/sidebar";
 
 export default function DocsLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-[1320px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
-      <div className="mb-4 border-b border-[#232336] pb-3 md:hidden">
-        <p className="mb-2 px-3 text-[10px] font-semibold tracking-[0.15em] text-[#74748d]">DOCS</p>
-        <DocsNavigation />
-      </div>
-      <div className="grid gap-8 md:grid-cols-[190px_minmax(0,1fr)] lg:gap-12">
-        <aside className="hidden md:block">
-          <div className="sticky top-20">
-            <p className="mb-3 px-3 text-[10px] font-semibold tracking-[0.15em] text-[#74748d]">DOCS</p>
-            <DocsNavigation />
+    <div className="mx-auto w-full max-w-[1360px] px-4 sm:px-6 lg:px-8">
+      <div className="flex gap-10 lg:gap-12">
+        <aside className="hidden w-[220px] shrink-0 md:block">
+          <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto py-10 pr-2 [scrollbar-width:thin]">
+            <DocsSidebar />
           </div>
         </aside>
-        <div className="min-w-0">{children}</div>
+        <div className="min-w-0 flex-1 py-8 md:py-10">
+          <DocsMobileNav />
+          {children}
+        </div>
       </div>
     </div>
   );
