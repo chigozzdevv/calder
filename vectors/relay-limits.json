@@ -1,6 +1,6 @@
 {
   "module": "relay-limits",
-  "description": "Section 9.4 with the proposed limits: set depth 500 USDC, band 3¢ + 5¢ per minute and reference step 5¢ per minute over a time term capped at 2 minutes (both rounded down), updates at most 5 s old and 1 s ahead, first price from two keys within 1¢ and 60 s. Prices are USDC per share at 1e6, depths USDC base units, times Unix seconds. A state is { reference, readAt, bound, candidate }. sequence applies steps in order: a trade (bind or sale) returns { ok, state } or { ok: false, reason } and changes nothing when refused; a mark applies its updates in readAt order and returns { ok, stale, state }. depthAdjusted counts missing depth at 0 on the bid and 1 USDC on the ask; bound takes the more conservative of it and the reference. markout holds each side to the band around the fill's own update (thin sides at their signed price, empty sides at the fill's value) and reports the yes fair values at 1e18. relayerBondTrigger is true when a signed bid is more than 2¢ above the highest venue trade or a signed ask more than 2¢ below the lowest within 5 minutes of readAt, and false with no trades (null).",
+  "description": "Section 9.4 with the proposed limits: set depth 500 USDC, band 3¢ + 5¢ per minute and reference step 5¢ per minute over a time term capped at 2 minutes (both rounded down), updates at most 30 s old and 1 s ahead, first price from two keys within 1¢ and 60 s. Prices are USDC per share at 1e6, depths USDC base units, times Unix seconds. A state is { reference, readAt, bound, candidate }. sequence applies steps in order: a trade (bind or sale) returns { ok, state } or { ok: false, reason } and changes nothing when refused; a mark applies its updates in readAt order and returns { ok, stale, state }. depthAdjusted counts missing depth at 0 on the bid and 1 USDC on the ask; bound takes the more conservative of it and the reference. markout holds each side to the band around the fill's own update (thin sides at their signed price, empty sides at the fill's value) and reports the yes fair values at 1e18. relayerBondTrigger is true when a signed bid is more than 2¢ above the highest venue trade or a signed ask more than 2¢ below the lowest within 5 minutes of readAt, and false with no trades (null).",
   "cases": [
     {
       "name": "band at the same second: 3 cents",
@@ -1945,7 +1945,7 @@
       ]
     },
     {
-      "name": "an update more than 5 seconds old or more than 1 second ahead is refused",
+      "name": "an update more than 30 seconds old or more than 1 second ahead is refused",
       "source": "section 9.4",
       "function": "sequence",
       "input": {
@@ -1964,7 +1964,7 @@
         "steps": [
           {
             "kind": "trade",
-            "now": "1798670016",
+            "now": "1798670041",
             "update": {
               "bid": "400000",
               "ask": "500000",
@@ -1988,7 +1988,7 @@
           },
           {
             "kind": "trade",
-            "now": "1798670015",
+            "now": "1798670040",
             "update": {
               "bid": "400000",
               "ask": "500000",

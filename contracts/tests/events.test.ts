@@ -180,7 +180,13 @@ for (const challenged of [false, true]) {
 
     const nonce = 0n;
     const claim = pda("cover", app.toBuffer(), trader.publicKey.toBuffer(), u64(nonce));
-    const buyQuote = quote(await validatorTime(connection));
+    // Regression: keep the quote newer than the stored mark while making it
+    // six seconds old at execution, matching the wallet-signing delay that
+    // previously pushed this flow past the five-second cutoff.
+    const firstReadAt = BigInt(firstQuote.readAt.toString());
+    while (await validatorTime(connection) < firstReadAt + 7n) await delay(250);
+    const buyQuote = quote((await validatorTime(connection)) - 6n);
+    assert.ok(BigInt(buyQuote.readAt.toString()) >= firstReadAt);
     const signedQuote = signCalderMessage(relayerKeys[0], "update", program.coder.types.encode("signedUpdate", buyQuote));
     const sdk = await createCalder({ network: "mainnet", wallet: new Wallet(trader), rpcUrl: connection.rpcEndpoint });
     const quoteOrder = { outcome: "yes" as const, shares: SHARES, maxCost: MAX_COST, nonce };

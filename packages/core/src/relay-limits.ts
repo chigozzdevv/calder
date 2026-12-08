@@ -7,7 +7,7 @@ export const RELAY = {
   bandBase: 30_000n,
   stepPerMinute: 50_000n,
   timeTermCapSeconds: 120n,
-  maxAgeSeconds: 5n,
+  maxAgeSeconds: 30n,
   maxAheadSeconds: 1n,
   firstPriceTolerance: 10_000n,
   firstPriceWindowSeconds: 60n,
