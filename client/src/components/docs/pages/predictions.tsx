@@ -11,7 +11,10 @@ export function ListEvent() {
 
       <Steps>
         <Step title="Inspect the market">
-          <Code lang="sh">{`pnpm --filter @calder/server inspect:polymarket <market-id>`}</Code>
+          <Code lang="bash">{`
+MARKET_ID=123456   # the Polymarket market ID
+pnpm --filter @calder/server inspect:polymarket "$MARKET_ID"
+`}</Code>
           <P>It prints the market, its YES order book and the fingerprint to approve.</P>
         </Step>
 
@@ -23,7 +26,10 @@ export function ListEvent() {
         </Step>
 
         <Step title="Get a signed listing">
-          <Code lang="sh">{`curl "http://127.0.0.1:8787/listings/<market-id>?app=<your-app-address>"`}</Code>
+          <Code lang="bash">{`
+APP_ADDRESS="<your-app-address>"
+curl "http://127.0.0.1:8787/listings/$MARKET_ID?app=$APP_ADDRESS"
+`}</Code>
           <Code lang="json">{`
 {
   "listing": {
@@ -33,7 +39,10 @@ export function ListEvent() {
     "category": "crypto",
     "venueClosesAt": 1767225600,
     "closesAt": 1767222000,
-    "tags": [[12, 201, ...]],
+    "tags": [
+      [217, 223, 56, 182, 75, 55, 12, 45, 234, 185, 221, 32, 122, 145, 217, 171,
+       74, 32, 117, 175, 71, 125, 149, 152, 130, 20, 25, 197, 141, 76, 81, 131]
+    ],
     "assetClass": { "crypto": {} },
     "expiresAt": 1767139260
   },
@@ -44,7 +53,7 @@ export function ListEvent() {
 `}</Code>
           <P>
             A listing expires 60 seconds after it is signed, or at <C>closesAt</C> if that is sooner. Each tag is the SHA-256 of{" "}
-            <C>calder-event/&lt;tag&gt;</C>.
+            <C>calder-event/&lt;tag&gt;</C>; the one above is <C>btc-price</C>.
           </P>
         </Step>
 
@@ -63,11 +72,15 @@ const listingIx = Ed25519Program.createInstructionWithPublicKey({
 await program.methods
   .createEventMarket(listing)
   .accountsStrict({
-    authority: wallet.publicKey, app, protocol: pda(seed("protocol")),
+    authority: wallet.publicKey,
+    app,
+    protocol: pda(seed("protocol")),
     sharedReserve: pda(seed("shared-reserve")),
     venue: pda(seed("venue"), seed(listing.venue)),
     category: pda(seed("category"), seed(listing.category)),
-    market, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, systemProgram: SystemProgram.programId,
+    market,
+    instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+    systemProgram: SystemProgram.programId,
   })
   .remainingAccounts(riskGroups) // writable, see below
   .preInstructions([listingIx])
@@ -132,7 +145,12 @@ const app = await calder.apps.get(appAddress);
 
 const approval = await app.authorize(
   {
-    owner, market, outcome: "yes", shares: 20_000_000n, maxCost: 2_000_000n, nonce,
+    owner,
+    market,
+    outcome: "yes",
+    shares: 20_000_000n, // 20 shares
+    maxCost: 2_000_000n, // 2 USDC
+    nonce,
     expiresAt: () => BigInt(Math.floor(Date.now() / 1000) + 30),
   },
   signer,
@@ -146,26 +164,37 @@ const approval = await app.authorize(
 
         <Step title="Get a venue update">
           <P>Ask a relayer for a signed snapshot of the market&apos;s Polymarket book:</P>
-          <Code lang="sh">{`curl "http://127.0.0.1:8788/quotes/<market-id>"`}</Code>
+          <Code lang="bash">{`curl "http://127.0.0.1:8788/quotes/$MARKET_ID"`}</Code>
           <Code lang="json">{`
 {
-  "update": { "venue": "polymarket", "venueMarket": "<market-id>",
-              "bid": 520000, "ask": 540000, "bidDepth": <depth>, "askDepth": <depth>, "readAt": 1767139200 },
+  "update": {
+    "venue": "polymarket",
+    "venueMarket": "<market-id>",
+    "bid": 520000,
+    "ask": 540000,
+    "bidDepth": 500000000,
+    "askDepth": 500000000,
+    "readAt": 1767139200
+  },
   "signer": "<relayer>",
   "message": "<base64>",
   "signature": "<base64>"
 }
 `}</Code>
           <P>
-            <C>bid</C> and <C>ask</C> are averaged over the book&apos;s set depth and use 6 decimals: <C>520000</C> is 52¢. The relayer
-            only signs reviewed, open markets, from a book read in the last few seconds.
+            <C>bid</C> and <C>ask</C> are averaged over the book&apos;s set depth and use 6 decimals: <C>520000</C> is 52¢.{" "}
+            <C>bidDepth</C> and <C>askDepth</C> are how much of each side was averaged, in USDC base units, up to the 500 USDC set
+            depth. The relayer only signs reviewed, open markets, from a book read in the last few seconds.
           </P>
         </Step>
 
         <Step title="Bind">
           <Code lang="ts">{`
 const quote = await calder.events.quote(market, {
-  outcome: "yes", shares: 20_000_000n, maxCost: 2_000_000n, nonce,
+  outcome: "yes",
+  shares: 20_000_000n,
+  maxCost: 2_000_000n,
+  nonce,
 });
 
 const { address, signature } = await quote.bind({

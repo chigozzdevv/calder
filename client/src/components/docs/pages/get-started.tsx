@@ -23,7 +23,11 @@ export function Overview() {
       />
       <P>
         Each app lists its own markets, but only on feeds, venues and categories that Calder has approved. See{" "}
-        <A href="/docs/apps/markets">List markets</A>.
+        <A href="/docs/apps/markets">List markets</A>. Event markets mirror Polymarket, the only venue implemented today.
+      </P>
+      <P>
+        Binary markets exist on chain only: the SDK doesn&apos;t wrap them and the Calder web app doesn&apos;t list or trade them. Use
+        the Anchor client to create and trade them.
       </P>
 
       <H2>How a trade binds</H2>
@@ -105,7 +109,7 @@ export function Quickstart() {
 
       <Steps>
         <Step title="Install">
-          <Code lang="sh">{`npm install @calder/sdk @coral-xyz/anchor @solana/web3.js`}</Code>
+          <Code lang="bash">{`npm install @calder/sdk @coral-xyz/anchor @solana/web3.js`}</Code>
         </Step>
 
         <Step title="Create a client">

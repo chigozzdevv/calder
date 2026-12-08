@@ -73,8 +73,15 @@ type SignedApproval = {
 };
 
 type VenueUpdate = {
-  update: { venue: string; venueMarket: string; bid: number; ask: number;
-            bidDepth: number; askDepth: number; readAt: number };
+  update: {
+    venue: string;
+    venueMarket: string;
+    bid: number;
+    ask: number;
+    bidDepth: number;
+    askDepth: number;
+    readAt: number;
+  };
   signer: string;
   message: string;
   signature: string;
@@ -236,6 +243,7 @@ export function LimitsReference() {
         rows={[
           ["First relayer or resolver bond", "25,000 USDC or 0.5% of vault, whichever is greater"],
           ["Dispute bond", "500 USDC"],
+          ["Liquidation fee, paid to the liquidator", "0.5% of position size"],
           ["Cap-close reward", "0.25 USDC"],
           ["Auto-renew reward", "0.25 USDC"],
         ]}

@@ -106,3 +106,40 @@ textarea {
     outline-offset: 2px;
   }
 }
+
+/* Docs: monospace font for code (the --font-code variable is set by app/docs/layout.tsx) */
+.docs-root :is(code, pre, kbd, .font-mono) {
+  font-family: var(--font-code, ui-monospace), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-ligatures: none;
+}
+
+/* Docs: highlighted code blocks (shiki output from components/docs/highlight.ts) */
+.docs-code pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 14px 18px 16px;
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre;
+  tab-size: 2;
+  background: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.docs-code pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+
+.docs-code pre:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 639px) {
+  .docs-code pre {
+    padding: 12px 14px 14px;
+    font-size: 12.5px;
+  }
+}

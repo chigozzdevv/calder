@@ -82,8 +82,13 @@ const request = pda(seed("withdrawal"), vault.toBuffer(), u64(vaultState.queue.n
 await program.methods
   .requestWithdrawal(new BN(shares), new BN(minUsdc)) // or null for no minimum
   .accountsStrict({
-    owner, vault, ownerShares, lockedShares: vaultState.lockedShares, request,
-    tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    owner,
+    vault,
+    ownerShares,
+    lockedShares: vaultState.lockedShares,
+    request,
+    tokenProgram: TOKEN_PROGRAM_ID,
+    systemProgram: SystemProgram.programId,
   })
   .rpc();
 `}</Code>

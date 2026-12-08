@@ -1,14 +1,18 @@
 import { A, C, Callout, Code, H2, H3, Ol, P, Table, Ul } from "@/components/docs/ui";
 
 const PDA_HELPER = `
-import { BN } from "@coral-xyz/anchor";
-import { PublicKey, SystemProgram } from "@solana/web3.js";
+import type { BN } from "@coral-xyz/anchor";
+import { PublicKey } from "@solana/web3.js";
+import { calder } from "./calder.ts";
 
-const program = calder.program;
-const pda = (...seeds: (Buffer | Uint8Array)[]) =>
+export const program = calder.program;
+
+export const pda = (...seeds: (Buffer | Uint8Array)[]) =>
   PublicKey.findProgramAddressSync(seeds, program.programId)[0];
-const seed = (text: string) => Buffer.from(text);
-const u64 = (value: BN) => value.toArrayLike(Buffer, "le", 8);
+
+export const seed = (text: string) => Buffer.from(text);
+
+export const u64 = (value: BN) => value.toArrayLike(Buffer, "le", 8);
 `;
 
 export function RegisterApp() {
@@ -34,8 +38,8 @@ export function RegisterApp() {
       <P>With the SDK, the client&apos;s wallet is the authority:</P>
       <Code lang="ts">{`
 const app = await calder.apps.create({
-  name: "My app",        // at most 32 bytes
-  feeBps: 5,             // your fee, 0 to 10,000 bps
+  name: "My app", // at most 32 bytes
+  feeBps: 5, // your fee, 0 to 10,000 bps
   publicKey: signer.publicKey,
 });
 // app.address, app.id, app.signature
@@ -204,7 +208,13 @@ const feed = pda(seed("feed"), Buffer.from(pythFeedIdHex, "hex"));
 
 await program.methods
   .createPerpMarket(new BN(10), new BN(maxMoveBps)) // max leverage, max move
-  .accountsStrict({ authority: wallet.publicKey, app, feed, market, systemProgram: SystemProgram.programId })
+  .accountsStrict({
+    authority: wallet.publicKey,
+    app,
+    feed,
+    market,
+    systemProgram: SystemProgram.programId,
+  })
   .rpc();
 `}</Code>
       <Table
@@ -217,6 +227,9 @@ await program.methods
       />
 
       <H2>Binary markets</H2>
+      <Callout>
+        Binary markets exist on chain only. The SDK doesn&apos;t wrap them and the Calder web app doesn&apos;t list or trade them.
+      </Callout>
       <P>
         <C>createBinaryMarket(strike, direction, expiresAt)</C> creates claims that pay if the feed&apos;s price ends{" "}
         <C>above</C> or <C>below</C> the strike at <C>expiresAt</C>. It also takes the feed, the unit account for that feed and expiry
@@ -262,7 +275,7 @@ await program.methods
   .updateApp({
     name: null,
     feeBps: new BN(10),
-    signer: null,          // new order-signing key, signer apps only
+    signer: null, // new order-signing key, signer apps only
     paused: null,
   })
   .accountsStrict({ authority: wallet.publicKey, app })
@@ -293,7 +306,14 @@ const { tokens: vaultTokens } = await program.account.vault.fetch(vault);
 
 await program.methods
   .collectAppFees()
-  .accountsStrict({ authority: wallet.publicKey, app, vault, vaultTokens, destination, tokenProgram: TOKEN_PROGRAM_ID })
+  .accountsStrict({
+    authority: wallet.publicKey,
+    app,
+    vault,
+    vaultTokens,
+    destination,
+    tokenProgram: TOKEN_PROGRAM_ID,
+  })
   .rpc();
 `}</Code>
 

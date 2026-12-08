@@ -30,14 +30,19 @@ const app = await calder.apps.get(appAddress);
 
 const approval = await app.authorizePerp(
   {
-    owner, market,
-    side: "long", size: 500_000_000n, collateral: 50_000_000n,
-    price, autoRenew: false, nonce,
+    owner,
+    market,
+    side: "long",
+    size: 500_000_000n, // 500 USDC
+    collateral: 50_000_000n, // 50 USDC
+    price,
+    autoRenew: false,
+    nonce,
     expiresAt: () => BigInt(Math.floor(Date.now() / 1000) + 30),
   },
   signer,
 );
-// { publicKey, message, signature, expiresAt }
+// approval: { publicKey, message, signature, expiresAt }
 `}</Code>
           <P>
             <C>authorizePerp</C> fails if <C>signer</C> isn&apos;t the app&apos;s registered key, the app is paused or reduce-only, the
@@ -50,13 +55,18 @@ const approval = await app.authorizePerp(
           <P>With the SDK, the client&apos;s wallet is the trader and sends the transaction:</P>
           <Code lang="ts">{`
 const quote = await calder.perps.quote(market, {
-  side: "long", size: 500_000_000n, collateral: 50_000_000n,
-  price, slippageBps: 100n, autoRenew: false, nonce,
+  side: "long",
+  size: 500_000_000n,
+  collateral: 50_000_000n,
+  price,
+  slippageBps: 100n,
+  autoRenew: false,
+  nonce,
 });
 
 const { address, signature } = await quote.bind({
   approval: () => requestApproval(quote.order), // calls your server
-  priceUpdate: priceSource,                     // see Pyth prices
+  priceUpdate: priceSource, // see Pyth prices
 });
 `}</Code>
           <P>
@@ -105,26 +115,46 @@ const approvalIx = Ed25519Program.createInstructionWithPublicKey({
 
 const tx = await program.methods
   .bindPosition(
-    { side: { long: {} }, size: bn(size), collateral: bn(collateral), price: bn(price),
-      slippageBps: bn(slippageBps), autoRenew: false, nonce: bn(nonce) },
+    {
+      side: { long: {} },
+      size: bn(size),
+      collateral: bn(collateral),
+      price: bn(price),
+      slippageBps: bn(slippageBps),
+      autoRenew: false,
+      nonce: bn(nonce),
+    },
     { autoRenew: false, expiresAt: new BN(approval.expiresAt) },
   )
   .accountsStrict({
-    owner, appAddress: null, protocol: pda(seed("protocol")), app: m.app,
-    backing: pda(seed("backing"), m.app.toBuffer()), market, feed: m.feed,
-    vault, sharedReserve: pda(seed("shared-reserve")), usdcMint: vaultState.usdcMint,
-    position, escrow: pda(seed("escrow"), position.toBuffer()),
+    owner,
+    appAddress: null,
+    protocol: pda(seed("protocol")),
+    app: m.app,
+    backing: pda(seed("backing"), m.app.toBuffer()),
+    market,
+    feed: m.feed,
+    vault,
+    sharedReserve: pda(seed("shared-reserve")),
+    usdcMint: vaultState.usdcMint,
+    position,
+    escrow: pda(seed("escrow"), position.toBuffer()),
     fill: pda(seed("fill"), market.toBuffer(), u64(m.fills)),
     ownerUsdc: getAssociatedTokenAddressSync(vaultState.usdcMint, owner),
-    vaultTokens: vaultState.tokens, priceUpdate, instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
-    tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    vaultTokens: vaultState.tokens,
+    priceUpdate,
+    instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+    tokenProgram: TOKEN_PROGRAM_ID,
+    systemProgram: SystemProgram.programId,
   })
   .preInstructions([approvalIx])
   .transaction();
 
 tx.feePayer = owner;
 tx.recentBlockhash = (await connection.getLatestBlockhash()).blockhash;
-return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+
+// Send this to the browser for the trader to sign.
+const unsigned = tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
 `}</Code>
       <Ul>
         <li>
@@ -154,9 +184,14 @@ export function ManagePosition() {
       <Code lang="ts">{`
 const position = await calder.positions.get(positionAddress);
 
-await position.close({ priceUpdate: priceSource });                     // full close
-await position.close({ priceUpdate: priceSource, size: 100_000_000n }); // close 100 USDC of size
-await position.close({ priceUpdate: priceSource, limitPrice });         // with a limit price
+// Full close
+await position.close({ priceUpdate: priceSource });
+
+// Close 100 USDC of size
+await position.close({ priceUpdate: priceSource, size: 100_000_000n });
+
+// Close with a limit price
+await position.close({ priceUpdate: priceSource, limitPrice });
 `}</Code>
       <P>
         <C>size</C> is in USDC base units and <C>limitPrice</C> in the feed&apos;s exponent. The SDK checks that its wallet owns the
@@ -185,21 +220,22 @@ await position.close({ priceUpdate: priceSource, limitPrice });         // with 
       </P>
 
       <H2>Keepers</H2>
-      <P>Anyone can run these against open positions. They need a fresh price update for the feed:</P>
-      <Ul>
-        <li>
-          <C>liquidatePosition</C> closes a position at or below its maintenance margin.
-        </li>
-        <li>
-          <C>capPosition</C> closes a position that reached its cap price.
-        </li>
-        <li>
-          <C>autoRenewPosition</C> renews a position that has auto-renewal on.
-        </li>
-      </Ul>
+      <P>
+        Anyone can run these against open positions, and Calder&apos;s keeper runs them every cycle. They need a fresh price update
+        for the feed, and each pays the caller a reward from the position:
+      </P>
+      <Table
+        head={["Instruction", "Does", "Caller's reward"]}
+        rows={[
+          [<C key="1">liquidatePosition</C>, "Closes a position at or below its maintenance margin", "0.5% of the position's size, out of its remaining collateral"],
+          [<C key="2">capPosition</C>, "Closes a position that reached its cap price", "0.25 USDC"],
+          [<C key="3">autoRenewPosition</C>, "Renews a position that has auto-renewal on", "0.25 USDC"],
+        ]}
+      />
       <P>
         Your app should watch its positions: keepers can close or renew them at any time. Read them with{" "}
-        <C>program.account.position.fetch</C> or follow program events.
+        <C>program.account.position.fetch</C> or follow program events. See <A href="/docs/operate/keeper">Resolver and keeper</A>{" "}
+        to run Calder&apos;s keeper yourself.
       </P>
     </>
   );
@@ -219,8 +255,8 @@ export function PythPrices() {
 import { pythPriceSource } from "@calder/sdk";
 
 const priceSource = pythPriceSource(connection, {
-  feedId,                 // 32-byte Pyth feed ID
-  exponent: -8,           // the feed's exponent
+  feedId, // 32-byte Pyth feed ID
+  exponent: -8, // the feed's exponent
   accounts: [priceAccount],
 });
 

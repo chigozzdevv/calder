@@ -4,9 +4,10 @@ export function Services() {
   return (
     <>
       <P>
-        Event markets depend on a few off-chain services: a listing service and relayers that sign data, a resolver that posts results
-        and a keeper that settles markets and pays withdrawals. Perp markets need a fresh Pyth price account. All of them live in the{" "}
-        <C>@calder/server</C> package and run from the repository root.
+        Event markets depend on a few off-chain services: a listing service and relayers that sign data, and a resolver that posts
+        results. A keeper settles and marks event markets, pays withdrawals, and liquidates, cap-closes and auto-renews perp positions.
+        Perp markets need a fresh Pyth price account. All of them live in the <C>@calder/server</C> package and run from the repository
+        root.
       </P>
 
       <Table
@@ -19,7 +20,7 @@ export function Services() {
           ["Pyth publisher", <C key="5">start:pyth-publisher</C>, <C key="5k">CALDER_PYTH_PAYER_KEYPAIR</C>],
         ]}
       />
-      <Code lang="sh">{`pnpm --filter @calder/server start:listing`}</Code>
+      <Code lang="bash">{`pnpm --filter @calder/server start:listing`}</Code>
 
       <H2>Settings</H2>
       <P>
@@ -106,14 +107,14 @@ export function ListingRelayer() {
       <P>Markets that share a tag count as correlated, so give markets that tend to resolve together the same tag.</P>
 
       <H2>Listing service</H2>
-      <Code lang="sh">{`pnpm --filter @calder/server start:listing   # port 8787, or CALDER_LISTING_PORT`}</Code>
+      <Code lang="bash">{`pnpm --filter @calder/server start:listing   # port 8787, or CALDER_LISTING_PORT`}</Code>
       <P>
         <C>GET /listings/&lt;market-id&gt;?app=&lt;app-address&gt;</C> returns the listing, the signer and the base64 message and
         signature. Its key must be the protocol&apos;s listing signer. See <A href="/docs/predictions/list">List an event market</A>.
       </P>
 
       <H2>Relayer</H2>
-      <Code lang="sh">{`pnpm --filter @calder/server start:relayer   # port 8788, or CALDER_RELAYER_PORT`}</Code>
+      <Code lang="bash">{`pnpm --filter @calder/server start:relayer   # port 8788, or CALDER_RELAYER_PORT`}</Code>
       <P>
         <C>GET /quotes/&lt;market-id&gt;</C> reads the Polymarket book and returns a signed update. It refuses markets that are closed
         or whose book read is outside its freshness window. See <A href="/docs/predictions/buy">Buy a claim</A>.
@@ -121,7 +122,7 @@ export function ListingRelayer() {
       <P>
         A new market&apos;s first price needs updates from two different relayers. Run a second instance with its own approved key:
       </P>
-      <Code lang="sh">{`
+      <Code lang="bash">{`
 CALDER_RELAYER_PORT=8789 \\
 CALDER_RELAYER_KEYPAIR=/path/to/second-relayer.json \\
 pnpm --filter @calder/server start:relayer
@@ -142,12 +143,12 @@ export function ResolverKeeper() {
   return (
     <>
       <P>
-        The resolver posts event results. The keeper settles markets, marks event prices and pays queued withdrawals. Anyone can run a
-        keeper. A resolver needs an approved, bonded key.
+        The resolver posts event results. The keeper settles event markets, pays queued withdrawals, liquidates, cap-closes and
+        auto-renews perp positions, and marks event prices. Anyone can run a keeper. A resolver needs an approved, bonded key.
       </P>
 
       <H2>Resolver</H2>
-      <Code lang="sh">{`
+      <Code lang="bash">{`
 pnpm --filter @calder/server start:resolver --once            # report only
 pnpm --filter @calder/server start:resolver --once --submit   # post results
 `}</Code>
@@ -164,26 +165,38 @@ pnpm --filter @calder/server start:resolver --once --submit   # post results
       </P>
 
       <H2>Keeper</H2>
-      <Code lang="sh">{`
+      <Code lang="bash">{`
 pnpm --filter @calder/server start:keeper --once            # report only
 pnpm --filter @calder/server start:keeper --once --submit   # send transactions
 `}</Code>
-      <P>Each run does three jobs, in order:</P>
+      <P>Each run does four jobs, in order:</P>
       <Table
         head={["Job", "Instruction"]}
         rows={[
           ["Settle event markets whose result is final", <C key="1">settleEventMarket</C>],
           ["Pay ready requests in the vault and backing queues", <><C key="2">completeWithdrawals</C>, <C key="2b">completeBackingWithdrawals</C></>],
-          ["Mark event markets with a signed venue update", <C key="3">markEventMarket</C>],
+          [
+            "Liquidate, cap-close and auto-renew perp positions that reached their trigger",
+            <><C key="3">liquidatePosition</C>, <C key="3b">capPosition</C>, <C key="3c">autoRenewPosition</C></>,
+          ],
+          ["Mark event markets with a signed venue update", <C key="4">markEventMarket</C>],
         ]}
       />
+      <P>
+        For perps, the keeper reads every open position, compares it with the latest Pyth price for its feed and, for each position
+        near its liquidation price, cap price or auto-renew trigger, posts a fresh price update and sends the instruction. The program
+        decides whether the trigger has been reached. Prices come from Pyth&apos;s Hermes service, so the keeper also needs{" "}
+        <C>PYTH_API_KEY</C>.
+      </P>
       <P>
         With <C>--submit</C>, it pays fees from <C>CALDER_KEEPER_KEYPAIR</C> and signs mark updates with{" "}
         <C>CALDER_RELAYER_KEYPAIR</C>, which must be an approved relayer.
       </P>
-      <Callout>
-        Perp keepers (<C>liquidatePosition</C>, <C>capPosition</C>, <C>autoRenewPosition</C>) are permissionless program instructions.
-        See <A href="/docs/perps/manage#keepers">Close and manage</A>.
+      <Callout title="Perp keeper rewards">
+        <C>liquidatePosition</C>, <C>capPosition</C> and <C>autoRenewPosition</C> are permissionless. Calder&apos;s keeper runs them
+        every cycle, and anyone else can run them too and earn the on-chain reward, paid to the caller&apos;s USDC account: a 0.5%
+        liquidation fee on the position&apos;s size (out of its remaining collateral), and 0.25 USDC per cap close or auto-renewal. See{" "}
+        <A href="/docs/perps/manage#keepers">Close and manage</A>.
       </Callout>
     </>
   );
@@ -211,7 +224,7 @@ export function PythPublisher() {
       />
 
       <H2>Run</H2>
-      <Code lang="sh">{`
+      <Code lang="bash">{`
 pnpm --filter @calder/server start:pyth-publisher           # post once
 pnpm --filter @calder/server start:pyth-publisher --watch   # keep posting
 `}</Code>

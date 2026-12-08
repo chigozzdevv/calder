@@ -35,7 +35,7 @@ export default async function DocPage({ params }: Props) {
           <h1 className="font-heading text-[32px] leading-tight font-medium tracking-[-0.03em] text-[#F3F4F8] sm:text-[36px]">
             {page.title}
           </h1>
-          <p className="mt-3 text-[16px] leading-7 text-[#9c9cb4]">{page.description}</p>
+          <p className="mt-3 text-[16px] leading-7 text-[#aab0c4]">{page.description}</p>
         </header>
         <div data-docs-body>
           <Body />
