@@ -5,14 +5,14 @@ import type { AccountMeta, Connection } from "@solana/web3.js";
 import { chainTime, pda } from "../../common/rpc.ts";
 
 const MAX_REQUESTS = 8;
-const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 type Queue = { head: { toNumber(): number }; nextId: { toNumber(): number } };
 type Batch = { accounts: AccountMeta[]; create: TransactionInstruction[] };
 
 // Pay into the owner's USDC account, opening one at the keeper's cost if the owner has none.
-async function usdcDestination(connection: Connection, payer: PublicKey, mint: PublicKey, owner: PublicKey) {
+export async function usdcDestination(connection: Connection, payer: PublicKey, mint: PublicKey, owner: PublicKey) {
   const associated = PublicKey.findProgramAddressSync([owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()], ASSOCIATED_TOKEN_PROGRAM_ID)[0];
   if (await connection.getAccountInfo(associated)) return { address: associated, create: null };
   const held = await connection.getTokenAccountsByOwner(owner, { mint });
