@@ -24,7 +24,7 @@ export function pythPriceSource(connection: Connection, options: {
   maxAgeSeconds?: number;
   attempts?: number;
 }) {
-  const { feedId, exponent, accounts, maxAgeSeconds = 2, attempts = 24 } = options;
+  const { feedId, exponent, accounts, maxAgeSeconds = 5, attempts = 24 } = options;
   if (feedId.length !== 32 || !Number.isSafeInteger(exponent) || !accounts.length || accounts.length > 99 ||
       !Number.isInteger(maxAgeSeconds) || maxAgeSeconds < 0 || maxAgeSeconds > 5 ||
       !Number.isInteger(attempts) || attempts < 1 || attempts > 100) throw new Error("Invalid Pyth source configuration");

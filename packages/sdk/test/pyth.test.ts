@@ -34,7 +34,7 @@ function connection(prices: ReturnType<typeof update>[], slots = prices.map(() =
 }
 
 test("accepts a fully verified Pyth update within the freshness margin", async () => {
-  const source = pythPriceSource(connection([update(999n)]), { feedId, exponent: -8, accounts: [address], attempts: 1 });
+  const source = pythPriceSource(connection([update(996n)]), { feedId, exponent: -8, accounts: [address], attempts: 1 });
   const result = await source();
   assert.ok(result.address.equals(address));
   assert.equal(result.blockhash, "blockhash");
@@ -47,7 +47,7 @@ test("rejects old, future, and partially verified prices", async () => {
   const wrongOwner = { ...update(999n), owner: Keypair.generate().publicKey };
   const wrongDiscriminator = update(999n);
   wrongDiscriminator.data[0] = 0;
-  for (const price of [update(997n), update(1001n), update(999n, false), wrongFeed, wrongOwner, wrongDiscriminator]) {
+  for (const price of [update(994n), update(1001n), update(999n, false), wrongFeed, wrongOwner, wrongDiscriminator]) {
     const source = pythPriceSource(connection([price]), { feedId, exponent: -8, accounts: [address], attempts: 1 });
     await assert.rejects(source(), /No fully verified fresh Pyth update/);
   }

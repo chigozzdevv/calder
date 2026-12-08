@@ -39,7 +39,7 @@ const account = receiver.getPriceFeedAccountAddress(shard, feedId);
 const feed = await program.account.feed.fetch(pda(program.programId, "feed", Buffer.from(feedId, "hex")));
 if (!feed.approved) throw new Error("Calder has not approved this Pyth feed");
 const verifyPrice = pythPriceSource(connection, {
-  feedId: Buffer.from(feedId, "hex"), exponent: feed.exponent, accounts: [account], maxAgeSeconds: 3, attempts: 4,
+  feedId: Buffer.from(feedId, "hex"), exponent: feed.exponent, accounts: [account], maxAgeSeconds: 5, attempts: 4,
 });
 const url = new URL("https://pyth.dourolabs.app/hermes/v2/updates/price/latest");
 url.searchParams.set("ids[]", feedId);
