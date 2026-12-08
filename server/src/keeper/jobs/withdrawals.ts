@@ -6,7 +6,7 @@ import { chainTime, pda } from "../../common/rpc.ts";
 
 const MAX_REQUESTS = 8;
 const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbd2Grc7VYxqY2gGtNWAeg8jfDjrd6XyWRe");
+const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 type Queue = { head: { toNumber(): number }; nextId: { toNumber(): number } };
 type Batch = { accounts: AccountMeta[]; create: TransactionInstruction[] };
