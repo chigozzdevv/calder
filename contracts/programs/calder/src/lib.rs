@@ -46,6 +46,10 @@ pub mod calder {
         instructions::admin::timelock::execute_upgrade(ctx)
     }
 
+    pub fn close_upgrade_buffer(ctx: Context<CloseUpgradeBuffer>) -> Result<()> {
+        instructions::admin::timelock::close_upgrade_buffer(ctx)
+    }
+
     pub fn execute_feed_listing(ctx: Context<ExecuteFeedListing>, pyth_feed_id: [u8; 32]) -> Result<()> {
         instructions::admin::feeds::execute_feed_listing(ctx, pyth_feed_id)
     }

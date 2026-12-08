@@ -147,3 +147,42 @@ pub fn execute_upgrade(ctx: Context<ExecuteUpgrade>) -> Result<()> {
     )?;
     Ok(())
 }
+
+#[derive(Accounts)]
+pub struct CloseUpgradeBuffer<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [Protocol::SEED], bump = protocol.bump, has_one = admin @ CalderError::Unauthorized)]
+    pub protocol: Account<'info, Protocol>,
+    /// CHECK: The handler checks the loader owner and protocol PDA authority.
+    #[account(mut)]
+    pub buffer: UncheckedAccount<'info>,
+    /// CHECK: Address constrained to the upgradeable loader.
+    #[account(address = bpf_loader_upgradeable::ID @ CalderError::InvalidAccount)]
+    pub loader: UncheckedAccount<'info>,
+}
+
+pub fn close_upgrade_buffer(ctx: Context<CloseUpgradeBuffer>) -> Result<()> {
+    let buffer = &ctx.accounts.buffer;
+    let protocol = &ctx.accounts.protocol;
+    require_keys_eq!(*buffer.owner, bpf_loader_upgradeable::ID, CalderError::InvalidAccount);
+    let data = buffer.try_borrow_data()?;
+    require!(data.len() >= 37, CalderError::InvalidAccount);
+    require!(u32::from_le_bytes(data[..4].try_into().unwrap()) == 1, CalderError::InvalidAccount);
+    require!(data[4] == 1, CalderError::InvalidAccount);
+    require!(data[5..37] == protocol.key().to_bytes(), CalderError::InvalidAccount);
+    drop(data);
+
+    let close = bpf_loader_upgradeable::close(&buffer.key(), &ctx.accounts.admin.key(), &protocol.key());
+    invoke_signed(
+        &close,
+        &[
+            buffer.to_account_info(),
+            ctx.accounts.admin.to_account_info(),
+            protocol.to_account_info(),
+            ctx.accounts.loader.to_account_info(),
+        ],
+        &[&[Protocol::SEED, &[protocol.bump]]],
+    )?;
+    Ok(())
+}
