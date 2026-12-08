@@ -109,7 +109,17 @@ export function Quickstart() {
 
       <Steps>
         <Step title="Install">
-          <Code lang="bash">{`npm install @calder/sdk @coral-xyz/anchor @solana/web3.js`}</Code>
+          <P>
+            <C>@calder/sdk</C> is not on npm yet. Pack it from the repository and install the tarball in your app.
+          </P>
+          <Code lang="bash">{`
+git clone https://github.com/chigozzdevv/calder.git
+cd calder && pnpm install
+cd packages/sdk && npm pack   # writes calder-sdk-0.1.0.tgz
+
+cd /path/to/your-app
+npm install /path/to/calder/packages/sdk/calder-sdk-0.1.0.tgz @coral-xyz/anchor @solana/web3.js
+`}</Code>
         </Step>
 
         <Step title="Create a client">
