@@ -27,6 +27,19 @@ services:
     mem_limit: 512m
     depends_on: [web]
 
+  resolver:
+    <<: *calder
+    working_dir: /app/server
+    command: ["node", "src/relayer/resolve.ts", "--submit"]
+    environment:
+      CALDER_RESOLVER_KEYPAIR: /app/.keys/devnet-prediction-resolver.json
+      CALDER_REVIEWED_MARKETS_FILE: /app/server/reviewed-markets.devnet.json
+      CALDER_POLL_MS: "300000"
+    volumes:
+      - ./.keys:/app/.keys:ro
+      - ./server/reviewed-markets.devnet.json:/app/server/reviewed-markets.devnet.json:ro
+    mem_limit: 256m
+
 networks:
   edge:
     name: calder-edge

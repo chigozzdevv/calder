@@ -11,3 +11,4 @@ contracts/target
 contracts/.anchor
 test-ledger
 *.log
+server/reviewed-markets*.json

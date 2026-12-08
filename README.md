@@ -34,8 +34,8 @@ calder/
 ├── server/           Keeper, Polymarket relayer and resolver, listing signer, Pyth price publisher
 ├── indexer/          Writes finalized Calder events to MongoDB
 ├── vectors/          Test cases that both the program and packages/core must pass
-├── compose.yaml      API and keeper services
-├── Dockerfile        Image for both services
+├── compose.yaml      API, keeper and resolver services
+├── Dockerfile        Image for all three services
 └── firebase.json     Firebase Hosting for the static web app
 ```
 
@@ -83,12 +83,13 @@ cd client && NEXT_PUBLIC_CALDER_API_URL=https://calder.termbook.xyz pnpm build:w
 cd .. && npx firebase-tools deploy --only hosting --project calder-markets
 ```
 
-**API and keeper.** `compose.yaml` runs two services from the same image:
+**API and keeper.** `compose.yaml` runs three services from the same image:
 
 - `web`: the full Next.js server, pages and `/api` routes, with CORS open on `/api`.
 - `keeper`: `server/src/keeper/index.ts --submit`, every 30 seconds.
+- `resolver`: `server/src/relayer/resolve.ts --submit`, every 5 minutes, posts Polymarket final results for the markets in `server/reviewed-markets.devnet.json` (mounted read-only) once they pass their close time.
 
-Both read `.env` and mount `.keys/` read-only. `web` publishes no ports. It joins the `calder-edge` Docker network as `calder-web` for a reverse proxy.
+All three read `.env` and mount `.keys/` read-only. `web` publishes no ports. It joins the `calder-edge` Docker network as `calder-web` for a reverse proxy.
 
 ```sh
 docker compose build

@@ -14,8 +14,16 @@ export async function postResults(
   const id = program.programId;
   const venueAddress = pda(id, "venue", Buffer.from(VENUE));
   const now = await chainTime(program.provider.connection);
+  let listed = 0;
+  let reviewed = 0;
+  let due = 0;
   for (const { publicKey, account } of await program.account.eventMarket.all()) {
-    if (!account.venue.equals(venueAddress) || !account.phase.listed || account.closesAt.gt(new BN(now)) || !reviews.has(account.venueMarket)) continue;
+    if (!account.venue.equals(venueAddress) || !account.phase.listed) continue;
+    listed++;
+    if (!reviews.has(account.venueMarket)) continue;
+    reviewed++;
+    if (account.closesAt.gt(new BN(now))) continue;
+    due++;
     try {
       const market = await venue.market(account.venueMarket);
       requireReview(market, reviews);
@@ -36,4 +44,5 @@ export async function postResults(
       if (process.argv.includes("--once")) throw error;
     }
   }
+  console.log(`Checked ${listed} listed Polymarket markets: ${reviewed} reviewed, ${due} past close`);
 }
