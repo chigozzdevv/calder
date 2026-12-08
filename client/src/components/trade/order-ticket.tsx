@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { EventMarketDetailResponse, PerpMarketDetailResponse } from "@/lib/types";
 import { previewEventOrder, previewPerpOrder } from "@/lib/preview";
+import { api } from "@/lib/api";
 import { formatPercent, formatPrice, formatUsd } from "@/lib/format";
 import { useWallet } from "@/components/wallet-provider";
 import { FundingNotice } from "@/components/funding-notice";
@@ -126,7 +127,7 @@ export function OrderTicket({
     try {
       if (mode === "perp" && perpDetail && perpPreview?.valid) {
         await executePreparedTx(
-          fetch("/api/trade/perp/prepare", {
+          fetch(api("/api/trade/perp/prepare"), {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
@@ -143,7 +144,7 @@ export function OrderTicket({
         );
       } else if (mode === "event" && eventDetail && eventPreview?.valid) {
         await executePreparedTx(
-          fetch("/api/trade/event/prepare", {
+          fetch(api("/api/trade/event/prepare"), {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
@@ -198,14 +199,14 @@ export function OrderTicket({
           : null;
 
     return (
-      <div className="flex flex-col gap-3 bg-[#0f0f1b] p-3.5">
+      <div className="flex flex-col gap-3 bg-void p-3.5">
         {/* Buy / Long | Sell / Short */}
-        <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#25253a] bg-[#171725] p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-lg border border-line-strong bg-surface p-1">
           <button
             type="button"
             onClick={() => setPerpSide("long")}
             className={`h-8 rounded-md text-xs font-semibold transition-colors ${
-              perpSide === "long" ? "bg-[#26A69A] text-[#051513]" : "text-[#8A97AA] hover:text-[#F3F5F8]"
+              perpSide === "long" ? "bg-long text-[#051513]" : "text-fg-secondary hover:text-fg"
             }`}
           >
             Buy / Long
@@ -214,7 +215,7 @@ export function OrderTicket({
             type="button"
             onClick={() => setPerpSide("short")}
             className={`h-8 rounded-md text-xs font-semibold transition-colors ${
-              perpSide === "short" ? "bg-[#EF5350] text-white" : "text-[#8A97AA] hover:text-[#F3F5F8]"
+              perpSide === "short" ? "bg-short text-white" : "text-fg-secondary hover:text-fg"
             }`}
           >
             Sell / Short
@@ -224,14 +225,14 @@ export function OrderTicket({
         {/* Margin input */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px]">
-            <label htmlFor="ticket-margin" className="text-[#8A97AA]">
+            <label htmlFor="ticket-margin" className="text-fg-secondary">
               Margin
             </label>
-            <span className="tabular-nums text-[#637082]">
+            <span className="tabular-nums text-fg-muted">
               {walletAddress && portfolio ? `Avail ${formatUsd(portfolio.usdcBalance)}` : "Min $10"}
             </span>
           </div>
-          <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-[#2d2d45] bg-[#0a0a14] px-3 transition-colors focus-within:border-[#EA6A32]/75">
+          <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-line-strong bg-inset px-3 transition-colors focus-within:border-accent/75">
             <input
               id="ticket-margin"
               type="number"
@@ -239,9 +240,9 @@ export function OrderTicket({
               step="1"
               value={marginInput}
               onChange={(e) => setMarginInput(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-[#F3F5F8] outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-fg outline-none"
             />
-            <span className="shrink-0 text-[11px] font-medium text-[#8A97AA]">USDC</span>
+            <span className="shrink-0 text-[11px] font-medium text-fg-secondary">USDC</span>
           </div>
           <div className="grid grid-cols-4 gap-1.5 text-[10px] tabular-nums">
             {marginPresets.map((item) => {
@@ -253,8 +254,8 @@ export function OrderTicket({
                   onClick={() => setMarginInput(item.val.toString())}
                   className={`rounded border py-1 font-medium transition-colors ${
                     active
-                      ? "border-[#EA6A32]/60 bg-[#EA6A32]/15 text-[#F3F5F8]"
-                      : "border-[#2a2a42] bg-[#171725] text-[#9c9cb4] hover:border-[#3e3e5c] hover:text-[#F3F4F8]"
+                      ? "border-accent/60 bg-accent/15 text-fg"
+                      : "border-line-strong bg-surface text-fg-secondary hover:border-line-hover hover:text-fg"
                   }`}
                 >
                   {item.label}
@@ -267,8 +268,8 @@ export function OrderTicket({
         {/* Leverage Control */}
         <div className="space-y-2 border-y border-white/[0.07] py-3">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[#8A97AA]">Leverage</span>
-            <span className="rounded border border-[#2e2e46] bg-[#171725] px-2 py-0.5 font-semibold tabular-nums text-[#F3F4F8]">
+            <span className="text-fg-secondary">Leverage</span>
+            <span className="rounded border border-line-strong bg-surface px-2 py-0.5 font-semibold tabular-nums text-fg">
               {leverage.toFixed(1)}x
             </span>
           </div>
@@ -280,7 +281,7 @@ export function OrderTicket({
             step={0.5}
             value={leverage}
             onChange={(e) => setLeverage(Math.min(maxLev, Math.max(1, Number(e.target.value))))}
-            className="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/[0.14] accent-[#EA6A32]"
+            className="h-1 w-full cursor-pointer appearance-none rounded-full bg-white/[0.14] accent-accent"
           />
           <div className="grid grid-cols-4 gap-1.5 text-[10px] tabular-nums">
             {levPresets.map((lev) => {
@@ -292,8 +293,8 @@ export function OrderTicket({
                   onClick={() => setLeverage(lev)}
                   className={`rounded border py-1 font-medium transition-colors ${
                     active
-                      ? "border-[#EA6A32]/60 bg-[#EA6A32]/15 text-[#F3F5F8]"
-                      : "border-[#2a2a42] bg-[#171725] text-[#9c9cb4] hover:border-[#3e3e5c] hover:text-[#F3F4F8]"
+                      ? "border-accent/60 bg-accent/15 text-fg"
+                      : "border-line-strong bg-surface text-fg-secondary hover:border-line-hover hover:text-fg"
                   }`}
                 >
                   {lev}x
@@ -306,26 +307,26 @@ export function OrderTicket({
         {/* Compact Settings */}
         <div className="flex items-center justify-between px-0.5 text-[11px]">
           <label
-            className="flex cursor-pointer items-center gap-2 text-[#8A97AA] hover:text-[#F3F5F8]"
+            className="flex cursor-pointer items-center gap-2 text-fg-secondary hover:text-fg"
             title="Automatically renew profit cap before reaching max gain"
           >
             <input
               type="checkbox"
               checked={autoRenew}
               onChange={(e) => setAutoRenew(e.target.checked)}
-              className="rounded accent-[#EA6A32]"
+              className="rounded accent-accent"
             />
             <span>Auto-renew</span>
           </label>
           <div className="flex items-center gap-1 tabular-nums">
-            <span className="text-[#637082]">Slippage</span>
+            <span className="text-fg-muted">Slippage</span>
             {[100, 200, 350].map((bps) => (
               <button
                 key={bps}
                 type="button"
                 onClick={() => setPerpSlippageBps(bps)}
                 className={`rounded px-1.5 py-0.5 ${
-                  perpSlippageBps === bps ? "bg-white/[0.08] text-[#F3F5F8]" : "text-[#637082] hover:text-[#8A97AA]"
+                  perpSlippageBps === bps ? "bg-white/[0.08] text-fg" : "text-fg-muted hover:text-fg-secondary"
                 }`}
               >
                 {bps / 100}%
@@ -341,10 +342,10 @@ export function OrderTicket({
           onClick={() => void handleSubmit()}
           className={`h-10 w-full rounded-lg text-xs font-semibold transition-colors disabled:opacity-45 ${
             !walletAddress
-              ? "border border-[#EA6A32]/80 bg-[#0f0f1b] text-[#F3F4F8] hover:bg-[#EA6A32] hover:text-white"
+              ? "border border-accent/80 bg-void text-fg hover:bg-accent hover:text-white"
               : perpSide === "long"
-                ? "bg-[#26A69A] text-[#051513] hover:bg-[#31B8AC]"
-                : "bg-[#EF5350] text-white hover:bg-[#F36B68]"
+                ? "bg-long text-[#051513] hover:bg-[#31B8AC]"
+                : "bg-short text-white hover:bg-[#F36B68]"
           }`}
         >
           {submitting
@@ -355,38 +356,38 @@ export function OrderTicket({
         </button>
 
         {(ticketError ?? block) && (
-          <p className="text-[11px] text-[#EF5350]" role="alert">
+          <p className="text-[11px] text-short" role="alert">
             {ticketError ?? block}
           </p>
         )}
         <FundingNotice />
 
         {/* Order Preview (derived automatically from Margin × Leverage) */}
-        <dl className="divide-y divide-[#232336] rounded-lg border border-[#252538] bg-[#171725] px-3 text-[11px] tabular-nums">
+        <dl className="divide-y divide-line rounded-lg border border-line-strong bg-surface px-3 text-[11px] tabular-nums">
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Position size</dt>
-            <dd className="font-medium text-[#F3F5F8]">
+            <dt className="text-fg-secondary">Position size</dt>
+            <dd className="font-medium text-fg">
               {formatUsd(perpPreview.sizeUsd)}{" "}
-              <span className="text-[#637082]">
+              <span className="text-fg-muted">
                 ({positionQty.toFixed(positionQty < 1 ? 3 : 2)} {baseAsset})
               </span>
             </dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Entry price</dt>
-            <dd className="font-medium text-[#F3F5F8]">{formatPrice(perpPreview.entryPrice, "perp")}</dd>
+            <dt className="text-fg-secondary">Entry price</dt>
+            <dd className="font-medium text-fg">{formatPrice(perpPreview.entryPrice, "perp")}</dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Est. liquidation</dt>
-            <dd className="font-medium text-[#EF5350]">{formatPrice(perpPreview.liquidationPrice, "perp")}</dd>
+            <dt className="text-fg-secondary">Est. liquidation</dt>
+            <dd className="font-medium text-short">{formatPrice(perpPreview.liquidationPrice, "perp")}</dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Max profit cap</dt>
-            <dd className="font-medium text-[#26A69A]">{formatPrice(perpPreview.capPrice, "perp")}</dd>
+            <dt className="text-fg-secondary">Max profit cap</dt>
+            <dd className="font-medium text-long">{formatPrice(perpPreview.capPrice, "perp")}</dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Est. fee</dt>
-            <dd className="font-medium text-[#F3F5F8]">{formatUsd(perpPreview.totalFeeUsd)}</dd>
+            <dt className="text-fg-secondary">Est. fee</dt>
+            <dd className="font-medium text-fg">{formatUsd(perpPreview.totalFeeUsd)}</dd>
           </div>
         </dl>
       </div>
@@ -404,14 +405,14 @@ export function OrderTicket({
     const sharePresets = ["5", "10", "25", "100"];
 
     return (
-      <div className="flex flex-col gap-3 bg-[#0f0f1b] p-3.5">
+      <div className="flex flex-col gap-3 bg-void p-3.5">
         {/* YES / NO Pill */}
-        <div className="grid grid-cols-2 gap-1 rounded-lg border border-[#25253a] bg-[#171725] p-1">
+        <div className="grid grid-cols-2 gap-1 rounded-lg border border-line-strong bg-surface p-1">
           <button
             type="button"
             onClick={() => setEventOutcome("yes")}
             className={`h-8 rounded-md text-xs font-semibold tabular-nums transition-colors ${
-              eventOutcome === "yes" ? "bg-[#26A69A] text-[#051513]" : "text-[#8A97AA] hover:text-[#F3F5F8]"
+              eventOutcome === "yes" ? "bg-long text-[#051513]" : "text-fg-secondary hover:text-fg"
             }`}
           >
             YES · {formatPrice(eventDetail.market.askPrice, "event")}
@@ -420,7 +421,7 @@ export function OrderTicket({
             type="button"
             onClick={() => setEventOutcome("no")}
             className={`h-8 rounded-md text-xs font-semibold tabular-nums transition-colors ${
-              eventOutcome === "no" ? "bg-[#EF5350] text-white" : "text-[#8A97AA] hover:text-[#F3F5F8]"
+              eventOutcome === "no" ? "bg-short text-white" : "text-fg-secondary hover:text-fg"
             }`}
           >
             NO · {formatPrice(Math.max(0.001, 1 - eventDetail.market.bidPrice), "event")}
@@ -430,14 +431,14 @@ export function OrderTicket({
         {/* Shares Input */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px]">
-            <label htmlFor="ticket-shares" className="text-[#8A97AA]">
+            <label htmlFor="ticket-shares" className="text-fg-secondary">
               Shares ($1 payout)
             </label>
-            <span className="tabular-nums text-[#637082]">
+            <span className="tabular-nums text-fg-muted">
               {walletAddress && portfolio ? `Avail ${formatUsd(portfolio.usdcBalance)}` : "Min 0.01"}
             </span>
           </div>
-          <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-[#2d2d45] bg-[#0a0a14] px-3 transition-colors focus-within:border-[#EA6A32]/75">
+          <div className="flex h-10 items-center justify-between gap-2 rounded-md border border-line-strong bg-inset px-3 transition-colors focus-within:border-accent/75">
             <input
               id="ticket-shares"
               type="number"
@@ -445,9 +446,9 @@ export function OrderTicket({
               step="1"
               value={sharesInput}
               onChange={(e) => setSharesInput(e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-[#F3F5F8] outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-fg outline-none"
             />
-            <span className="shrink-0 text-[11px] font-medium text-[#8A97AA]">SHARES</span>
+            <span className="shrink-0 text-[11px] font-medium text-fg-secondary">SHARES</span>
           </div>
           <div className="grid grid-cols-4 gap-1.5 text-[10px] tabular-nums">
             {sharePresets.map((val) => (
@@ -457,8 +458,8 @@ export function OrderTicket({
                 onClick={() => setSharesInput(val)}
                 className={`rounded border py-1 font-medium transition-colors ${
                   sharesInput === val
-                    ? "border-[#EA6A32]/60 bg-[#EA6A32]/15 text-[#F3F4F8]"
-                    : "border-[#2a2a42] bg-[#171725] text-[#9c9cb4] hover:border-[#3e3e5c] hover:text-[#F3F4F8]"
+                    ? "border-accent/60 bg-accent/15 text-fg"
+                    : "border-line-strong bg-surface text-fg-secondary hover:border-line-hover hover:text-fg"
                 }`}
               >
                 {val}
@@ -469,7 +470,7 @@ export function OrderTicket({
 
         {/* Slippage */}
         <div className="flex items-center justify-between px-0.5 text-[11px]">
-          <span className="text-[#8A97AA]">Slippage</span>
+          <span className="text-fg-secondary">Slippage</span>
           <div className="flex items-center gap-1 tabular-nums">
             {[200, 350, 500].map((bps) => (
               <button
@@ -477,7 +478,7 @@ export function OrderTicket({
                 type="button"
                 onClick={() => setEventSlippageBps(bps)}
                 className={`rounded px-1.5 py-0.5 ${
-                  eventSlippageBps === bps ? "bg-white/[0.08] text-[#F3F5F8]" : "text-[#637082] hover:text-[#8A97AA]"
+                  eventSlippageBps === bps ? "bg-white/[0.08] text-fg" : "text-fg-muted hover:text-fg-secondary"
                 }`}
               >
                 {bps / 100}%
@@ -493,10 +494,10 @@ export function OrderTicket({
           onClick={() => void handleSubmit()}
           className={`h-10 w-full rounded-lg text-xs font-semibold transition-colors disabled:opacity-45 ${
             !walletAddress
-              ? "border border-[#EA6A32]/80 bg-[#0f0f1b] text-[#F3F4F8] hover:bg-[#EA6A32] hover:text-white"
+              ? "border border-accent/80 bg-void text-fg hover:bg-accent hover:text-white"
               : eventOutcome === "yes"
-                ? "bg-[#26A69A] text-[#051513] hover:bg-[#31B8AC]"
-                : "bg-[#EF5350] text-white hover:bg-[#F36B68]"
+                ? "bg-long text-[#051513] hover:bg-[#31B8AC]"
+                : "bg-short text-white hover:bg-[#F36B68]"
           }`}
         >
           {submitting
@@ -507,29 +508,29 @@ export function OrderTicket({
         </button>
 
         {(ticketError ?? block) && (
-          <p className="text-[11px] text-[#EF5350]" role="alert">
+          <p className="text-[11px] text-short" role="alert">
             {ticketError ?? block}
           </p>
         )}
         <FundingNotice />
 
         {/* Order Preview */}
-        <dl className="divide-y divide-[#232336] rounded-lg border border-[#252538] bg-[#171725] px-3 text-[11px] tabular-nums">
+        <dl className="divide-y divide-line rounded-lg border border-line-strong bg-surface px-3 text-[11px] tabular-nums">
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Claim price</dt>
-            <dd className="font-medium text-[#F3F5F8]">{formatPrice(eventPreview.calderClaimPrice, "event")}</dd>
+            <dt className="text-fg-secondary">Claim price</dt>
+            <dd className="font-medium text-fg">{formatPrice(eventPreview.calderClaimPrice, "event")}</dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Est. cost</dt>
-            <dd className="font-medium text-[#F3F5F8]">{formatUsd(eventPreview.totalCostUsd)}</dd>
+            <dt className="text-fg-secondary">Est. cost</dt>
+            <dd className="font-medium text-fg">{formatUsd(eventPreview.totalCostUsd)}</dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Max payout</dt>
-            <dd className="font-medium text-[#26A69A]">{formatUsd(eventPreview.maxPayoutUsd)}</dd>
+            <dt className="text-fg-secondary">Max payout</dt>
+            <dd className="font-medium text-long">{formatUsd(eventPreview.maxPayoutUsd)}</dd>
           </div>
           <div className="flex items-center justify-between py-2">
-            <dt className="text-[#8A97AA]">Spread + fee</dt>
-            <dd className="font-medium text-[#8A97AA]">
+            <dt className="text-fg-secondary">Spread + fee</dt>
+            <dd className="font-medium text-fg-secondary">
               {formatPercent(eventPreview.markupPct + eventPreview.exposureSpreadPct)}
             </dd>
           </div>
@@ -539,7 +540,7 @@ export function OrderTicket({
   }
 
   return (
-    <div className="flex h-64 items-center justify-center bg-[#0f0f1b] text-xs text-[#7c7c98]">
+    <div className="flex h-64 items-center justify-center bg-void text-xs text-fg-muted">
       Loading ticket…
     </div>
   );

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import type { CandleInterval, EventMarketDetailResponse, PerpMarketDetailResponse } from "@/lib/types";
 import { useMarketCandles } from "@/lib/use-market-candles";
+import { api } from "@/lib/api";
 import { useWallet } from "@/components/wallet-provider";
 import { MarketHeader } from "./market-header";
 import { PriceChart } from "./price-chart";
@@ -65,8 +66,8 @@ export function TradingWorkspace() {
       try {
         const res =
           kind === "perp"
-            ? await fetch(`/api/markets/perp?${marketId ? `market=${encodeURIComponent(marketId)}&` : ""}interval=${tf}`, { cache: "no-store" })
-            : await fetch(`/api/markets/event${marketId ? `?market=${encodeURIComponent(marketId)}` : ""}`, { cache: "no-store" });
+            ? await fetch(api(`/api/markets/perp?${marketId ? `market=${encodeURIComponent(marketId)}&` : ""}interval=${tf}`), { cache: "no-store" })
+            : await fetch(api(`/api/markets/event${marketId ? `?market=${encodeURIComponent(marketId)}` : ""}`), { cache: "no-store" });
         if (!res.ok) {
           setDetailError(res.status === 404 ? "Market not found." : "Market data is unavailable. Retrying…");
           return;
@@ -90,12 +91,15 @@ export function TradingWorkspace() {
 
   const loadedKey = useRef<string | null>(null);
   useEffect(() => {
+    // Until the market list arrives, a linked address could be either kind.
+    const kindKnown = Boolean(selectedMeta) || overview !== null || activePerp || activeEvent;
+    if (urlMarketId && !kindKnown) return;
     const key = `${resolvedMode}:${selectedMarketId}:${interval}`;
     const missing = resolvedMode === "perp" ? !activePerp : !activeEvent;
     if (loadedKey.current === key && !missing) return;
     loadedKey.current = key;
     void loadMarketDetail(selectedMarketId, resolvedMode, interval);
-  }, [activeEvent, activePerp, interval, loadMarketDetail, resolvedMode, selectedMarketId]);
+  }, [activeEvent, activePerp, interval, loadMarketDetail, overview, resolvedMode, selectedMarketId, selectedMeta, urlMarketId]);
 
   const handleSelectMarket = useCallback(
     (marketId: string) => {
@@ -158,11 +162,11 @@ export function TradingWorkspace() {
   });
 
   return (
-    <div className="min-h-[calc(100vh-5.75rem)] w-full bg-[#0f0f1b] tabular-nums">
+    <div className="min-h-[calc(100vh-5.75rem)] w-full bg-void tabular-nums">
       {/* Keep chart + right rail side-by-side down to 768px; dock OrderBook in middle on xl+ */}
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_324px] md:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,1fr)_336px]">
         {/* Left top: Market Header spanning Chart + (xl+) Middle Order Book */}
-        <section className="flex min-w-0 flex-col border-b border-[#232336] md:col-start-1 md:row-start-1">
+        <section className="flex min-w-0 flex-col border-b border-line md:col-start-1 md:row-start-1">
           <MarketHeader
             markets={markets}
             selectedMarketId={effectiveMarketId}
@@ -188,14 +192,14 @@ export function TradingWorkspace() {
               />
 
               {resolvedMode === "event" && activeEvent && (
-                <div className="border-t border-[#232336] bg-[#0f0f1b] px-4 py-2.5 text-xs">
-                  <div className="font-medium text-[#F3F5F8]">
+                <div className="border-t border-line bg-void px-4 py-2.5 text-xs">
+                  <div className="font-medium text-fg">
                     Resolution rules · #{activeEvent.market.venueMarket}
                   </div>
                   <div className="mt-1 flex items-end justify-between gap-3">
                     <p
                       ref={rulesTextRef}
-                      className={`min-w-0 flex-1 leading-relaxed text-[#8A97AA] ${
+                      className={`min-w-0 flex-1 leading-relaxed text-fg-secondary ${
                         rulesExpanded ? "whitespace-pre-line" : "line-clamp-2"
                       }`}
                     >
@@ -205,7 +209,7 @@ export function TradingWorkspace() {
                       <button
                         type="button"
                         onClick={() => setRulesExpanded((v) => !v)}
-                        className="inline-flex shrink-0 items-center gap-1 pb-0.5 text-[11px] font-medium text-[#8A97AA] transition-colors hover:text-[#F3F5F8]"
+                        className="inline-flex shrink-0 items-center gap-1 pb-0.5 text-[11px] font-medium text-fg-secondary transition-colors hover:text-fg"
                       >
                         <span>{rulesExpanded ? "Show less" : "Read more"}</span>
                         <ChevronDown
@@ -233,8 +237,8 @@ export function TradingWorkspace() {
                     onClick={() => setDesktopBookView(item.id)}
                     className={`relative h-full font-medium transition-colors ${
                       desktopBookView === item.id
-                        ? "text-[#F3F5F8] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[#F3F5F8]"
-                        : "text-[#8A97AA] hover:text-[#F3F5F8]"
+                        ? "text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-fg"
+                        : "text-fg-secondary hover:text-fg"
                     }`}
                   >
                     {item.label}
@@ -244,7 +248,7 @@ export function TradingWorkspace() {
               {orderBook ? (
                 <OrderBookPanel orderBook={orderBook} mode={resolvedMode} view={desktopBookView} />
               ) : (
-                <div className="flex flex-1 items-center justify-center text-xs text-[#637082]">
+                <div className="flex flex-1 items-center justify-center text-xs text-fg-muted">
                   {detailError ?? (loadingMarket ? "Loading book…" : "Loading…")}
                 </div>
               )}
@@ -253,7 +257,7 @@ export function TradingWorkspace() {
         </section>
 
         {/* Right rail: shows [Trade | Order Book | Depth] below xl, and pure Order Ticket on xl+ */}
-        <aside className="mx-auto w-full max-w-[440px] border-b border-[#232336] bg-[#0f0f1b] md:col-start-2 md:row-span-2 md:row-start-1 md:max-w-none md:border-b-0 md:border-l md:border-[#232336]">
+        <aside className="mx-auto w-full max-w-[440px] border-b border-line bg-void md:col-start-2 md:row-span-2 md:row-start-1 md:max-w-none md:border-b-0 md:border-l md:border-line">
           <div className="flex flex-col md:sticky md:top-14">
             <div className="flex h-10 items-center gap-6 border-b border-white/[0.07] px-4 text-xs xl:hidden">
               {(
@@ -269,8 +273,8 @@ export function TradingWorkspace() {
                   onClick={() => setRailTab(tab.id)}
                   className={`relative h-full font-medium transition-colors ${
                     railTab === tab.id
-                      ? "text-[#F3F5F8] after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-[#F3F5F8]"
-                      : "text-[#8A97AA] hover:text-[#F3F5F8]"
+                      ? "text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-fg"
+                      : "text-fg-secondary hover:text-fg"
                   }`}
                 >
                   {tab.label}
@@ -280,7 +284,7 @@ export function TradingWorkspace() {
 
             <div className={railTab === "trade" ? "block" : "hidden xl:block"}>
               {detailError && !(resolvedMode === "perp" ? activePerp : activeEvent) ? (
-                <div className="flex h-64 items-center justify-center px-6 text-center text-xs text-[#8A97AA]">{detailError}</div>
+                <div className="flex h-64 items-center justify-center px-6 text-center text-xs text-fg-secondary">{detailError}</div>
               ) : (
                 <OrderTicket
                   mode={resolvedMode}
@@ -301,7 +305,7 @@ export function TradingWorkspace() {
                     view={railTab === "depth" ? "depth" : "book"}
                   />
                 ) : (
-                  <div className="flex h-[420px] items-center justify-center text-xs text-[#637082]">
+                  <div className="flex h-[420px] items-center justify-center text-xs text-fg-muted">
                     {detailError ?? (loadingMarket ? "Loading book…" : "Loading…")}
                   </div>
                 )}

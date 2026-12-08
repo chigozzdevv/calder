@@ -11,6 +11,8 @@ export async function GET(request: Request) {
     return NextResponse.json(data, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load prediction market";
-    return NextResponse.json({ error: message }, { status: 500 });
+    // A wrong or non-matching address is a missing market, not a server fault.
+    const missing = /does not exist|has no data|discriminator|Invalid public key|Non-base58/i.test(message);
+    return NextResponse.json({ error: missing ? "Market not found" : message }, { status: missing ? 404 : 500 });
   }
 }

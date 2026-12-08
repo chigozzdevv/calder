@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CandleInterval, CandlePoint } from "@/lib/types";
 import { intervalSeconds } from "@/lib/chart-range";
+import { api } from "@/lib/api";
 
 export interface CandlesResponse {
   candles: CandlePoint[];
@@ -157,7 +158,7 @@ export function useMarketCandles({
         if (venueMarket) qs.set("venueMarket", venueMarket);
         if (tokenId) qs.set("tokenId", tokenId);
       }
-      return `/api/markets/candles?${qs.toString()}${extra}`;
+      return api(`/api/markets/candles?${qs.toString()}${extra}`);
     };
 
     const loadSnapshot = async () => {
@@ -191,7 +192,7 @@ export function useMarketCandles({
 
     if (mode === "perp" && typeof EventSource !== "undefined") {
       es = new EventSource(
-        `/api/markets/candles/stream?symbol=${encodeURIComponent(coin)}&interval=${encodeURIComponent(interval)}`,
+        api(`/api/markets/candles/stream?symbol=${encodeURIComponent(coin)}&interval=${encodeURIComponent(interval)}`),
       );
       es.addEventListener("candle", (event) => {
         if (cancelled || scopeRef.current !== activeScope || !(event instanceof MessageEvent)) return;
@@ -267,7 +268,7 @@ export function useMarketCandles({
         from: String(from),
         to: String(to),
       });
-      const res = await fetch(`/api/markets/candles?${qs.toString()}`, {
+      const res = await fetch(api(`/api/markets/candles?${qs.toString()}`), {
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
       });

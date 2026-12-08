@@ -12,6 +12,7 @@ import type {
 } from "@/lib/types";
 import { explorerTxUrl } from "@/lib/format";
 import { friendlyTxError } from "@/lib/tx-errors";
+import { api } from "@/lib/api";
 
 type LegacyWalletKind = "phantom" | "solflare" | "backpack";
 export type WalletKind = LegacyWalletKind | `standard:${string}`;
@@ -164,7 +165,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const fetchOverview = useCallback(async () => {
     try {
-      const res = await fetch("/api/overview", { cache: "no-store" });
+      const res = await fetch(api("/api/overview"), { cache: "no-store" });
       if (!res.ok) return null;
       const data = (await res.json()) as OverviewResponse;
       setOverview(data);
@@ -176,7 +177,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const fetchOrders = useCallback(async () => {
     try {
-      const res = await fetch("/api/orders", { cache: "no-store" });
+      const res = await fetch(api("/api/orders"), { cache: "no-store" });
       if (!res.ok) return null;
       const data = (await res.json()) as OrdersResponse;
       setOrders(data);
@@ -192,7 +193,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const res = await fetch(`/api/portfolio?owner=${encodeURIComponent(owner)}`, { cache: "no-store" });
+      const res = await fetch(api(`/api/portfolio?owner=${encodeURIComponent(owner)}`), { cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as PortfolioResponse;
       setPortfolio(data);
@@ -204,8 +205,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const prefetchMarkets = useCallback(async () => {
     try {
       const [perpRes, eventRes] = await Promise.allSettled([
-        fetch("/api/markets/perp", { cache: "no-store" }),
-        fetch("/api/markets/event", { cache: "no-store" }),
+        fetch(api("/api/markets/perp"), { cache: "no-store" }),
+        fetch(api("/api/markets/event"), { cache: "no-store" }),
       ]);
       if (perpRes.status === "fulfilled" && perpRes.value.ok) {
         setPrefetchedPerp((await perpRes.value.json()) as PerpMarketDetailResponse);
@@ -418,7 +419,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         }
         const signedTransactionBase64 = btoa(binary);
 
-        const submitRes = await fetch("/api/tx/submit", {
+        const submitRes = await fetch(api("/api/tx/submit"), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({

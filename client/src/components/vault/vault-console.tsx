@@ -11,6 +11,7 @@ import {
   shortenAddress,
 } from "@/lib/format";
 import type { AppOverviewItem } from "@/lib/types";
+import { api } from "@/lib/api";
 import { useWallet } from "@/components/wallet-provider";
 import { Select } from "@/components/ui/select";
 import { FundingNotice } from "@/components/funding-notice";
@@ -27,26 +28,26 @@ function VaultAppsCard({
   onSelect: (address: string) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#2b2b42] bg-[#171725]">
-      <div className="flex items-center justify-between gap-3 border-b border-[#2b2b42] px-5 py-4">
-        <h2 className="text-base font-medium text-[#F3F4F8]">Apps using the vault</h2>
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <h2 className="text-base font-medium text-fg">Apps using the vault</h2>
       </div>
-      <div className="divide-y divide-[#2b2b42]">
+      <div className="divide-y divide-line">
         {apps.map((app) => {
           const selected = backingMode && selectedAddress === app.address;
           const idle = app.marketsCount === 0 && app.backingUsd === 0;
           const statusLabel = app.paused ? "Paused" : idle ? "Idle" : app.onStartingCapacity ? "Starter" : "Backed";
           const statusTone = app.paused
-            ? "bg-[#352000] text-[#ffb000]"
+            ? "bg-amber/10 text-amber"
             : idle
-              ? "bg-[#252438] text-[#9c9cb4]"
-              : "bg-[#10271f] text-[#55c596]";
+              ? "bg-raised text-fg-secondary"
+              : "bg-long/10 text-long";
 
           return (
             <div
               key={app.address}
-              className={`px-4 py-3.5 transition-colors hover:bg-[#202031] sm:px-5 ${
-                selected ? "bg-[#242238]" : ""
+              className={`px-4 py-3.5 transition-colors hover:bg-elevated/60 sm:px-5 ${
+                selected ? "bg-elevated" : ""
               }`}
             >
               <button
@@ -55,8 +56,8 @@ function VaultAppsCard({
                 className="flex w-full items-center justify-between gap-3 text-left"
               >
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-medium text-[#F3F4F8]">{app.name}</span>
-                  <span className="mt-0.5 block truncate font-mono-num text-[10px] text-[#74748d]">
+                  <span className="block truncate text-xs font-medium text-fg">{app.name}</span>
+                  <span className="mt-0.5 block truncate font-mono-num text-[10px] text-fg-muted">
                     #{app.id} · {shortenAddress(app.address, 4, 4)}
                   </span>
                 </span>
@@ -66,27 +67,27 @@ function VaultAppsCard({
               </button>
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
                 <div>
-                  <dt className="text-[9px] text-[#74748d]">Markets</dt>
-                  <dd className="mt-0.5 font-mono-num text-[11px] text-[#d6d6e6]">{app.marketsCount}</dd>
+                  <dt className="text-[10px] text-fg-muted">Markets</dt>
+                  <dd className="mt-0.5 font-mono-num text-[11px] text-fg-soft">{app.marketsCount}</dd>
                 </div>
                 <div>
-                  <dt className="text-[9px] text-[#74748d]">App backing</dt>
-                  <dd className="mt-0.5 font-mono-num text-[11px] text-[#d6d6e6]">{formatUsd(app.backingUsd)}</dd>
+                  <dt className="text-[10px] text-fg-muted">App backing</dt>
+                  <dd className="mt-0.5 font-mono-num text-[11px] text-fg-soft">{formatUsd(app.backingUsd)}</dd>
                 </div>
                 <div>
-                  <dt className="text-[9px] text-[#74748d]">Capacity used</dt>
-                  <dd className="mt-0.5 font-mono-num text-[11px] text-[#d6d6e6]">{formatUsd(app.capacityUsedUsd)}</dd>
+                  <dt className="text-[10px] text-fg-muted">Capacity used</dt>
+                  <dd className="mt-0.5 font-mono-num text-[11px] text-fg-soft">{formatUsd(app.capacityUsedUsd)}</dd>
                 </div>
                 <div>
-                  <dt className="text-[9px] text-[#74748d]">Fee</dt>
-                  <dd className="mt-0.5 font-mono-num text-[11px] text-[#d6d6e6]">{formatBps(app.feeBps)}</dd>
+                  <dt className="text-[10px] text-fg-muted">Fee</dt>
+                  <dd className="mt-0.5 font-mono-num text-[11px] text-fg-soft">{formatBps(app.feeBps)}</dd>
                 </div>
               </dl>
             </div>
           );
         })}
         {apps.length === 0 && (
-          <p className="px-5 py-8 text-center text-xs text-[#74748d]">Loading registered apps...</p>
+          <p className="px-5 py-8 text-center text-xs text-fg-muted">Loading registered apps...</p>
         )}
       </div>
     </div>
@@ -186,7 +187,7 @@ export function VaultConsole() {
             : "request_backing_withdraw";
 
       await executePreparedTx(
-        fetch("/api/vault/prepare", {
+        fetch(api("/api/vault/prepare"), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -215,7 +216,7 @@ export function VaultConsole() {
     try {
       const appMatch = apps.find((a) => a.backingAddress === pool)?.address;
       await executePreparedTx(
-        fetch("/api/vault/prepare", {
+        fetch(api("/api/vault/prepare"), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
@@ -241,72 +242,72 @@ export function VaultConsole() {
 
   return (
     <div className="mx-auto w-full max-w-[1320px] space-y-6 px-4 py-7 sm:px-6 lg:px-10">
-      <header className="flex flex-col justify-between gap-5 border-b border-[#232336] pb-6 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-5 border-b border-line pb-6 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-heading text-[30px] leading-tight font-medium tracking-[-0.03em] text-[#F3F4F8] sm:text-[38px]">Shared liquidity vault</h1>
-          <p className="mt-2 max-w-xl text-[13px] leading-5 text-[#9c9cb4]">USDC liquidity for shared markets and app backing.</p>
+          <h1 className="font-heading text-[30px] leading-tight font-medium tracking-[-0.03em] text-fg sm:text-[38px]">Shared liquidity vault</h1>
+          <p className="mt-2 max-w-xl text-[13px] leading-5 text-fg-secondary">USDC liquidity for shared markets and app backing.</p>
         </div>
         {walletAddress ? (
-          <div className="flex items-center gap-3 rounded-xl border border-[#2b2b42] bg-[#171725] px-4 py-2.5">
-            <span className="text-xs text-[#8f8fa8]">Wallet USDC</span><span className="font-mono-num text-sm font-medium text-[#F3F4F8]">{portfolio ? formatUsd(portfolio.usdcBalance) : "—"}</span>
+          <div className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5">
+            <span className="text-xs text-fg-secondary">Wallet USDC</span><span className="font-mono-num text-sm font-medium text-fg">{portfolio ? formatUsd(portfolio.usdcBalance) : "—"}</span>
           </div>
         ) : null}
       </header>
 
       <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(390px,0.92fr)]">
         <div className="space-y-5">
-          <div className="relative overflow-hidden rounded-2xl border border-[#2b2b42] bg-[#171725] p-5 sm:p-7">
-            <div className="mt-7 grid gap-6 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-end">
+          <div className="relative overflow-hidden rounded-2xl border border-line bg-surface p-5 sm:p-7">
+            <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-end">
               <div>
-                <p className="text-xs text-[#8f8fa8]">Total vault value</p>
-                <p className="mt-2 font-mono-num text-[36px] leading-none font-medium tracking-[-0.04em] text-[#F3F4F8] sm:text-[44px]">
+                <p className="text-xs text-fg-secondary">Total vault value</p>
+                <p className="mt-2 font-mono-num text-[36px] leading-none font-medium tracking-[-0.04em] text-fg sm:text-[44px]">
                   {stats ? formatUsd(stats.vaultTvlUsd) : "—"}
                 </p>
               </div>
-              <dl className="space-y-3 border-t border-[#2b2b42] pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
+              <dl className="space-y-3 border-t border-line pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
                 <div className="flex items-center justify-between gap-4 text-xs">
-                  <dt className="text-[#8f8fa8]">Shared LP</dt>
-                  <dd className="font-mono-num text-[#d6d6e6]">{stats ? formatUsd(stats.lpCapitalUsd) : "—"}</dd>
+                  <dt className="text-fg-secondary">Shared LP</dt>
+                  <dd className="font-mono-num text-fg-soft">{stats ? formatUsd(stats.lpCapitalUsd) : "—"}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-4 text-xs">
-                  <dt className="text-[#8f8fa8]">App backing</dt>
-                  <dd className="font-mono-num text-[#d6d6e6]">{stats ? formatUsd(totalAppBackingUsd) : "—"}</dd>
+                  <dt className="text-fg-secondary">App backing</dt>
+                  <dd className="font-mono-num text-fg-soft">{stats ? formatUsd(totalAppBackingUsd) : "—"}</dd>
                 </div>
               </dl>
             </div>
-            <div className="mt-7 border-t border-[#2b2b42] pt-5">
+            <div className="mt-7 border-t border-line pt-5">
               <div className="flex items-center justify-between gap-4 text-xs">
-                <span className="text-[#8f8fa8]">Available liquidity</span>
-                <span className="font-mono-num font-medium text-[#F3F4F8]">{stats ? formatUsd(stats.freeLiquidityUsd) : "—"}</span>
+                <span className="text-fg-secondary">Available liquidity</span>
+                <span className="font-mono-num font-medium text-fg">{stats ? formatUsd(stats.freeLiquidityUsd) : "—"}</span>
               </div>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#29283d]">
-                <div className="h-full rounded-full bg-[#EA6A32] transition-all duration-300" style={{ width: `${utilizationWidthPct}%` }} />
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised">
+                <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${utilizationWidthPct}%` }} />
               </div>
-              <div className="mt-2 flex justify-between text-[10px] text-[#74748d]">
+              <div className="mt-2 flex justify-between text-[10px] text-fg-muted">
                 <span>{stats ? `${formatPercent(stats.utilizationPct)} utilized` : "Loading utilization"}</span>
                 <span>{stats ? `${formatPercent(Math.max(0, 100 - stats.utilizationPct))} available` : "—"}</span>
               </div>
             </div>
-            <dl className="mt-6 grid grid-cols-2 gap-y-4 border-t border-[#2b2b42] pt-5 sm:grid-cols-4 sm:gap-y-0">
+            <dl className="mt-6 grid grid-cols-2 gap-y-4 border-t border-line pt-5 sm:grid-cols-4 sm:gap-y-0">
               <div>
-                <dt className="text-[10px] text-[#7c7c98]">CALP price</dt>
-                <dd className="mt-1 font-mono-num text-sm font-medium text-[#F3F4F8]">{stats ? formatUsd(sharePrice, { decimals: 4 }) : "—"}</dd>
+                <dt className="text-[11px] text-fg-muted">CALP price</dt>
+                <dd className="mt-1 font-mono-num text-sm font-medium text-fg">{stats ? formatUsd(sharePrice, { decimals: 4 }) : "—"}</dd>
               </div>
-              <div className="sm:border-l sm:border-[#2b2b42] sm:pl-6">
-                <dt className="text-[10px] text-[#7c7c98]">Borrow APR</dt>
-                <dd className="mt-1 font-mono-num text-sm font-medium text-[#F3F4F8]">{stats ? formatPercent(stats.borrowAprPct) : "—"}</dd>
+              <div className="sm:border-l sm:border-line sm:pl-6">
+                <dt className="text-[11px] text-fg-muted">Borrow APR</dt>
+                <dd className="mt-1 font-mono-num text-sm font-medium text-fg">{stats ? formatPercent(stats.borrowAprPct) : "—"}</dd>
               </div>
-              <div className="border-t border-[#2b2b42] pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
-                <dt className="text-[10px] text-[#7c7c98]">Active markets</dt>
-                <dd className="mt-1 font-mono-num text-sm font-medium text-[#F3F4F8]">{stats ? stats.activeMarketsCount : "—"}</dd>
+              <div className="border-t border-line pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                <dt className="text-[11px] text-fg-muted">Active markets</dt>
+                <dd className="mt-1 font-mono-num text-sm font-medium text-fg">{stats ? stats.activeMarketsCount : "—"}</dd>
               </div>
-              <div className="border-t border-[#2b2b42] pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
-                <dt className="text-[10px] text-[#7c7c98]">Your position</dt>
-                <dd className="mt-1 font-mono-num text-sm font-medium text-[#F3F4F8]">
+              <div className="border-t border-line pt-4 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
+                <dt className="text-[11px] text-fg-muted">Your position</dt>
+                <dd className="mt-1 font-mono-num text-sm font-medium text-fg">
                   {walletAddress ? portfolio ? formatUsd(portfolio.vaultShareValueUsd) : "Loading…" : "Connect wallet"}
                 </dd>
                 {walletAddress && portfolio && (
-                  <dd className="mt-1 text-[10px] text-[#74748d]">
+                  <dd className="mt-1 text-[10px] text-fg-muted">
                     {portfolio.vaultShares.toFixed(4)} CALP · {totalBackingTokens.toFixed(4)} backing
                   </dd>
                 )}
@@ -324,54 +325,54 @@ export function VaultConsole() {
           />
         </div>
 
-        <div className="rounded-2xl border border-[#2b2b42] bg-[#171725] p-5 sm:p-6">
+        <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
-            <h2 className="text-lg font-medium text-[#F3F4F8]">
+            <h2 className="text-lg font-medium text-fg">
               {actionMode === "deposit" ? "Add to the vault" : "Withdraw from the vault"}
             </h2>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-[#10101b] p-1">
+          <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-inset p-1">
             <button
               type="button"
               onClick={() => setPoolTab("lp")}
-              className={poolTab === "lp" ? "rounded-lg bg-[#29283d] px-3 py-2.5 text-xs font-medium text-[#F3F4F8] shadow-sm" : "rounded-lg px-3 py-2.5 text-xs font-medium text-[#8f8fa8] hover:text-[#F3F4F8]"}
+              className={poolTab === "lp" ? "rounded-lg bg-raised px-3 py-2.5 text-xs font-medium text-fg shadow-sm" : "rounded-lg px-3 py-2.5 text-xs font-medium text-fg-secondary hover:text-fg"}
             >
               Shared vault
             </button>
             <button
               type="button"
               onClick={() => setPoolTab("backing")}
-              className={poolTab === "backing" ? "rounded-lg bg-[#29283d] px-3 py-2.5 text-xs font-medium text-[#F3F4F8] shadow-sm" : "rounded-lg px-3 py-2.5 text-xs font-medium text-[#8f8fa8] hover:text-[#F3F4F8]"}
+              className={poolTab === "backing" ? "rounded-lg bg-raised px-3 py-2.5 text-xs font-medium text-fg shadow-sm" : "rounded-lg px-3 py-2.5 text-xs font-medium text-fg-secondary hover:text-fg"}
             >
               App backing
             </button>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-[#29283d] p-1">
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-line-strong p-1">
             <button
               type="button"
               onClick={() => setActionMode("deposit")}
-              className={actionMode === "deposit" ? "rounded-lg bg-[#EA6A32]/15 px-3 py-2 text-xs font-medium text-[#F3F4F8]" : "rounded-lg px-3 py-2 text-xs font-medium text-[#8f8fa8] hover:text-[#F3F4F8]"}
+              className={actionMode === "deposit" ? "rounded-lg bg-accent/15 px-3 py-2 text-xs font-medium text-fg" : "rounded-lg px-3 py-2 text-xs font-medium text-fg-secondary hover:text-fg"}
             >
               Deposit
             </button>
             <button
               type="button"
               onClick={() => setActionMode("withdraw")}
-              className={actionMode === "withdraw" ? "rounded-lg bg-[#EA6A32]/15 px-3 py-2 text-xs font-medium text-[#F3F4F8]" : "rounded-lg px-3 py-2 text-xs font-medium text-[#8f8fa8] hover:text-[#F3F4F8]"}
+              className={actionMode === "withdraw" ? "rounded-lg bg-accent/15 px-3 py-2 text-xs font-medium text-fg" : "rounded-lg px-3 py-2 text-xs font-medium text-fg-secondary hover:text-fg"}
             >
               Withdraw
             </button>
           </div>
 
-          <p className="mt-3 text-[11px] leading-4 text-[#74748d]">
+          <p className="mt-3 text-[11px] leading-4 text-fg-muted">
             {poolTab === "lp"
               ? "Deposit USDC for CALP shares."
               : "Add first-loss USDC to the selected app."}
           </p>
           {poolTab === "backing" && (
             <div className="mt-4">
-              <label className="mb-1.5 block text-[11px] text-[#8f8fa8]">Choose app</label>
+              <label className="mb-1.5 block text-[11px] text-fg-secondary">Choose app</label>
               <Select
                 ariaLabel="Select App"
                 value={selectedAppObj?.address ?? ""}
@@ -381,24 +382,24 @@ export function VaultConsole() {
                   label: `#${app.id} · ${app.name} · ${formatUsd(app.backingUsd)} backed`,
                 }))}
                 wrapperClassName="w-full"
-                className="h-10 w-full rounded-[10px] border border-[#2b2b42] bg-[#10101b] text-xs text-[#F3F4F8] hover:border-[#3e3e5c]"
+                className="h-10 w-full rounded-[10px] border border-line bg-inset text-xs text-fg hover:border-line-hover"
               />
             </div>
           )}
 
-          <div className="mt-4 rounded-xl border border-[#32324a] bg-[#10101b] p-4 focus-within:border-[#EA6A32]/70">
+          <div className="mt-4 rounded-xl border border-line-strong bg-inset p-4 transition-colors focus-within:border-accent/70">
             <div className="flex items-center justify-between gap-3 text-[11px]">
-              <label htmlFor="vault-amount" className="text-[#8f8fa8]">
+              <label htmlFor="vault-amount" className="text-fg-secondary">
                 {actionMode === "deposit" ? "You deposit" : poolTab === "lp" ? "Shares to withdraw" : "Backing to withdraw"}
               </label>
-              <span className="flex items-center gap-2 text-[#74748d]">
+              <span className="flex items-center gap-2 text-fg-muted">
                 {walletAddress
                   ? actionMode === "deposit"
                     ? `Available ${formatUsd(maxAvailable)}`
                     : `Available ${maxAvailable.toFixed(4)} ${unitLabel}`
                   : "Connect wallet to view balance"}
                 {walletAddress && maxAvailable > 0 && (
-                  <button type="button" onClick={handleSetMax} className="font-semibold text-[#EA6A32] hover:text-[#F27B47]">
+                  <button type="button" onClick={handleSetMax} className="font-semibold text-accent hover:text-accent-hover">
                     Max
                   </button>
                 )}
@@ -413,9 +414,9 @@ export function VaultConsole() {
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
                 placeholder="0.00"
-                className="w-full min-w-0 border-0 bg-transparent font-mono-num text-[32px] font-medium tracking-[-0.03em] text-[#F3F4F8] placeholder:text-[#4e4e6a] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                className="w-full min-w-0 border-0 bg-transparent font-mono-num text-[32px] font-medium tracking-[-0.03em] text-fg placeholder:text-fg-muted/60 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
-              <span className="rounded-lg border border-[#32324a] px-2.5 py-1.5 text-xs font-medium text-[#c4c4d8]">{unitLabel}</span>
+              <span className="rounded-lg border border-line-strong px-2.5 py-1.5 text-xs font-medium text-fg-soft">{unitLabel}</span>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {[25, 50, 75, 100].map((pct) => (
@@ -423,7 +424,7 @@ export function VaultConsole() {
                   key={pct}
                   type="button"
                   onClick={() => handleSetFraction(pct)}
-                  className="rounded-md bg-[#1b1b2b] px-2.5 py-1.5 text-[10px] text-[#8f8fa8] transition-colors hover:text-[#F3F5F8]"
+                  className="rounded-md bg-elevated px-2.5 py-1.5 text-[11px] font-medium text-fg-secondary transition-colors hover:bg-raised hover:text-fg"
                 >
                   {pct}%
                 </button>
@@ -431,25 +432,25 @@ export function VaultConsole() {
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between gap-3 border-b border-[#2b2b42] pb-3 text-xs">
-            <span className="text-[#8f8fa8]">
+          <div className="mt-4 flex items-center justify-between gap-3 border-b border-line pb-3 text-xs">
+            <span className="text-fg-secondary">
               {poolTab === "lp"
                 ? actionMode === "deposit" ? "Estimated CALP received" : "Estimated USDC"
                 : actionMode === "deposit" ? "Current app backing" : "Current app capacity"}
             </span>
-            <span className="font-mono-num font-medium text-[#F3F4F8]">
+            <span className="font-mono-num font-medium text-fg">
               {poolTab === "lp"
                 ? actionMode === "deposit" ? `${estShares.toFixed(4)} CALP` : formatUsd(numericAmount * sharePrice)
                 : actionMode === "deposit" ? formatUsd(selectedAppObj?.backingUsd ?? 0) : formatUsd(selectedAppObj?.capacityUsedUsd ?? 0)}
             </span>
           </div>
           {poolTab === "lp" && (
-            <p className="mt-3 text-[10px] text-[#74748d]">
+            <p className="mt-3 text-[10px] text-fg-muted">
               1 CALP = {formatUsd(sharePrice, { decimals: 4 })}
             </p>
           )}
           {actionMode === "withdraw" && (
-            <p className="mt-3 text-[10px] text-[#74748d]">
+            <p className="mt-3 text-[10px] text-fg-muted">
               Withdrawals wait {poolTab === "lp" ? "5 minutes" : "30 minutes"}, then pay out to your wallet automatically.
             </p>
           )}
@@ -457,7 +458,7 @@ export function VaultConsole() {
             type="button"
             disabled={busy}
             onClick={() => void handleSubmit()}
-            className="mt-5 w-full rounded-xl bg-[#EA6A32] py-3 text-xs font-semibold text-white transition-colors hover:bg-[#F27B47] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-5 w-full rounded-xl bg-accent py-3 text-xs font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy
               ? "Submitting..."
@@ -476,28 +477,28 @@ export function VaultConsole() {
       </section>
 
       {portfolio && portfolio.withdrawals.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-[#2b2b42] bg-[#171725]">
-          <div className="flex items-center justify-between gap-3 border-b border-[#2b2b42] px-5 py-4">
+        <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
             <div>
-              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#8f8fa8]">Queue</p>
-              <h2 className="mt-1 text-base font-medium text-[#F3F4F8]">Pending withdrawals</h2>
+              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-fg-secondary">Queue</p>
+              <h2 className="mt-1 text-base font-medium text-fg">Pending withdrawals</h2>
             </div>
-            <span className="font-mono-num text-xs text-[#8f8fa8]">{portfolio.withdrawals.length} pending</span>
+            <span className="font-mono-num text-xs text-fg-secondary">{portfolio.withdrawals.length} pending</span>
           </div>
-          <div className="divide-y divide-[#2b2b42]">
+          <div className="divide-y divide-line">
             {portfolio.withdrawals.map((req) => (
               <div key={req.address} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <div>
-                  <div className="text-xs font-medium text-[#F3F4F8]">
+                  <div className="text-xs font-medium text-fg">
                     {req.poolLabel} · {req.shares.toFixed(4)} shares · {formatUsd(req.estimatedUsd)}
                   </div>
-                  <div className="mt-1 font-mono-num text-[10px] text-[#74748d]">Pays out after {formatDateTime(req.readyAt)}</div>
+                  <div className="mt-1 font-mono-num text-[10px] text-fg-muted">Pays out after {formatDateTime(req.readyAt)}</div>
                 </div>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleCancelWithdrawal(req.kind, req.address, req.pool)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#F43F5E]/30 px-3 py-2 text-[11px] font-medium text-[#F43F5E] transition-colors hover:bg-[#F43F5E]/10 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-short/30 px-3 py-2 text-[11px] font-medium text-short transition-colors hover:bg-short/10 disabled:opacity-50"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Cancel request

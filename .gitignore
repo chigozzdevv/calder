@@ -4,6 +4,8 @@ research/scripts/node_modules
 
 dist/
 .next/
+.next-export/
+.firebase/
 out/
 *.tsbuildinfo
 next-env.d.ts
