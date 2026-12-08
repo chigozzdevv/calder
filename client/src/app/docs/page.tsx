@@ -1,145 +1,61 @@
-"use client";
+import { DocsNext, DocsPage, DocsSection, DocsInlineCode } from "@/components/docs/docs-components";
 
-import React from "react";
-import Link from "next/link";
-import { ExternalLink } from "lucide-react";
-import { explorerAddressUrl, shortenAddress } from "@/lib/format";
-import { useWallet } from "@/components/wallet-provider";
-
-const CORE_DEPLOYMENTS = [
-  { label: "Calder Program", address: "9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1" },
-  { label: "Shared Vault", address: "86b13Njox3vv4vX5pNFCD4EEdc7oYLhRBak2SrXGRA1P" },
-  { label: "Vault USDC Account", address: "DpcPRt75iKDdh6u1Dh4RLwpVKZwVTGtKF6e1cZxBLKwV" },
-  { label: "Vault Share Mint", address: "8avoTDv4yUtSrpiFbRBUHMPXc6vVZrJf31gMhVPPxKui" },
-  { label: "Prediction Shared Reserve", address: "CcH7VRk6cJkY4dVNTmnnR2keDCuDMneaebUPDaiXKpLw" },
-  { label: "Devnet USDC Mint", address: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU" },
-];
-
-export default function DocsPage() {
-  const { overview } = useWallet();
-  const network = overview?.network ?? "devnet";
-
-  const addresses = [
-    ...CORE_DEPLOYMENTS,
-    ...(overview?.markets.map((m) => ({ label: m.symbol, address: m.id })) ?? []),
-    ...(overview?.apps.map((a) => ({ label: `App #${a.id} · ${a.name}`, address: a.address })) ?? []),
-  ];
-
+export default function DocsHomePage() {
   return (
-    <div className="mx-auto max-w-[1120px] space-y-8 px-4 py-10 sm:px-6">
-      <div className="flex flex-col justify-between gap-4 border-b border-[#232336] pb-6 md:flex-row md:items-end">
-        <div>
-          <h1 className="text-2xl font-medium tracking-[-0.02em] text-[#F3F5F8] sm:text-3xl">
-            Integration Docs
-          </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-[#8A97AA]">
-            Plug Solana perp and prediction apps into one shared vault using `@calder/sdk` or Anchor CPI.
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <Link
-            href="/trade"
-            className="rounded-md bg-[#EA6A32] px-4 py-2 text-xs font-semibold text-white hover:bg-[#F27B47]"
-          >
-            Open Terminal
-          </Link>
-          <Link
-            href="/vault"
-            className="rounded-md border border-[#2C3646] px-4 py-2 text-xs font-medium text-[#F3F5F8] hover:border-[#3C4A60]"
-          >
-            Shared Vault
-          </Link>
-        </div>
-      </div>
+    <DocsPage
+      title="Calder integration manual"
+      description="Build a Solana app that routes perp or prediction trades through Calder. Follow the supported TypeScript SDK path, or integrate from an on-chain app program with Anchor CPI."
+    >
+      <DocsSection id="integration-model" title="Integration model">
+        <p>
+          Your app owns its user experience, order validation, and app-specific signer. Calder owns the on-chain
+          underwriting checks, shared vault, and market risk limits. A signer-backed app returns a signature approving
+          the exact order; the trader’s transaction includes that signature and the required market data. Calder
+          verifies both on-chain before binding the trade.
+        </p>
+        <p>
+          The high-level TypeScript SDK is a Node.js package and submits transactions through its configured Anchor
+          wallet. For browser wallets, prepare the transaction on your server with generated Anchor instructions and
+          have the user wallet sign it. Use Rust CPI when your app is an on-chain Solana program.
+        </p>
+      </DocsSection>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-lg border border-[#252538] bg-[#171725] p-5">
-          <h2 className="text-sm font-medium text-[#F3F4F8]">1. Shared Reserves</h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#9c9cb4]">
-            Perps lock max move caps at entry while event claims reserve correlated book exposure in{" "}
-            <code className="font-mono-num text-[#F3F4F8]">SharedReserve</code>.
-          </p>
+      <DocsSection id="end-to-end" title="End-to-end path">
+        <ol className="list-decimal space-y-2 pl-5 marker:font-medium marker:text-[#EA6A32]">
+          <li>Register an app and keep the app authority separate from its order-signing key where appropriate.</li>
+          <li>Create markets from approved Pyth feeds or approved, signed venue listings.</li>
+          <li>Validate each user order, obtain the right authorization and fresh market data, then build and submit the bind transaction through the appropriate wallet flow.</li>
+          <li>Operate the price, listing, relayer, and resolution services required by those markets.</li>
+        </ol>
+      </DocsSection>
+
+      <DocsSection id="choose-path" title="Choose an integration path">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <DocsNext href="/docs/quickstart" label="TypeScript quickstart" detail="Build the client and register a signer-backed app." />
+          <DocsNext href="/docs/market-setup" label="App and market setup" detail="Understand authorities, feeds, and market creation." />
+          <DocsNext href="/docs/liquidity" label="Vault and backing" detail="Integrate LP deposits and app first-loss backing." />
+          <DocsNext href="/docs/perps" label="Perp integration" detail="Authorize, bind, and close a Pyth perp position." />
+          <DocsNext href="/docs/predictions" label="Prediction integration" detail="List an event market and bind a signed venue quote." />
+          <DocsNext href="/docs/cpi" label="Rust CPI" detail="Register a program-backed app and invoke Calder." />
+          <DocsNext href="/docs/operations" label="Operations" detail="Configure publisher, listing, relayer, resolver, and keeper services." />
         </div>
+      </DocsSection>
 
-        <div className="rounded-lg border border-[#252538] bg-[#171725] p-5">
-          <h2 className="text-sm font-medium text-[#F3F4F8]">2. Verified Oracles</h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#9c9cb4]">
-            Pyth Core verified feeds settle perps; signed relayer order-book depth quotes settle event claims via
-            Ed25519 sysvar instructions.
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-[#252538] bg-[#171725] p-5">
-          <h2 className="text-sm font-medium text-[#F3F4F8]">3. First-Loss Backing</h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-[#9c9cb4]">
-            Apps can use shared starting capacity or stake first-loss USDC backing to unlock LP allocation multipliers.
-          </p>
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        <div className="rounded-lg border border-[#252538] bg-[#171725] p-5">
-          <div className="mb-3 text-xs font-medium text-[#F3F4F8]">TypeScript SDK (`@calder/sdk`)</div>
-          <pre className="overflow-x-auto rounded-md border border-[#252538] bg-[#0a0a14] p-4 font-mono-num text-xs leading-relaxed text-[#D8E0EB]">
-            <code>{`import { createCalder, pythPriceSource, authorizePerp } from "@calder/sdk";
-
-const approval = authorizePerp("devnet", appSigner, {
-  owner: traderPubkey,
-  market: perpMarketPubkey,
-  side: "long",
-  size: 100_000_000n,
-  collateral: 20_000_000n,
-  price: 62_500_000n,
-  autoRenew: true,
-  nonce: 42n,
-  expiresAt: BigInt(Math.floor(Date.now() / 1000) + 30),
-});
-
-const calder = await createCalder({ network: "devnet", wallet, rpcUrl });
-const priceUpdate = pythPriceSource(connection, { feedId, exponent: -8, accounts: [pythPriceAccount] });
-const quote = await calder.perps.quote(perpMarketPubkey, { ...order, slippageBps: 150n });
-const { address, signature } = await quote.bind({ approval, priceUpdate });`}</code>
-          </pre>
-        </div>
-
-        <div className="rounded-lg border border-[#252538] bg-[#171725] p-5">
-          <div className="mb-3 text-xs font-medium text-[#F3F4F8]">Solana CPI (`calder`)</div>
-          <pre className="overflow-x-auto rounded-md border border-[#252538] bg-[#0a0a14] p-4 font-mono-num text-xs leading-relaxed text-[#D8E0EB]">
-            <code>{`use calder::cpi::accounts::BindEventClaim;
-
-let app_seeds: &[&[u8]] = &[b"calder-app", app_key.as_ref(), &[bump]];
-calder::cpi::bind_event_claim(
-    CpiContext::new_with_signer(calder_program, cpi_accounts, &[app_seeds]),
-    order,
-    venue_update,
-    approval_options,
-)?;`}</code>
-          </pre>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-lg border border-[#252538] bg-[#171725]">
-        <div className="border-b border-[#232336] px-5 py-3 text-sm font-medium text-[#F3F4F8]">
-          Deployments ({network})
-        </div>
-        <div className="divide-y divide-[#232336] text-xs">
-          {addresses.map((row) => (
-            <div key={`${row.label}-${row.address}`} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-              <span className="font-medium text-[#F3F5F8]">{row.label}</span>
-              <a
-                href={explorerAddressUrl(row.address, network)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 font-mono-num text-[#8A97AA] hover:text-[#EA6A32]"
-              >
-                <span className="hidden sm:inline">{row.address}</span>
-                <span className="sm:hidden">{shortenAddress(row.address, 8, 8)}</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+      <DocsSection id="sdk-scope" title="What the high-level SDK exposes today">
+        <p>
+          The SDK exposes signer-app registration, app signer authorization helpers, perp quote/bind and close, event
+          claim quote/bind, claim lookup and redemption, and Pyth PriceUpdateV2 account selection. It does not currently
+          expose high-level market creation, vault or backing operations, binary claim trading, or event claim selling.
+          Those paths require generated Anchor instructions or an app-program CPI integration.
+        </p>
+        <p>
+          See the{" "}
+          <a href="/docs/reference" className="text-[#F3F4F8] underline decoration-white/25 underline-offset-4 hover:decoration-[#EA6A32]">
+            SDK reference
+          </a>{" "}
+          for exact methods, units, signatures, and transaction errors. Live deployment addresses are shown on that page.
+        </p>
+      </DocsSection>
+    </DocsPage>
   );
 }
