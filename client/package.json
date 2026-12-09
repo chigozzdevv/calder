@@ -13,7 +13,7 @@
   "dependencies": {
     "@calder/bindings": "workspace:*",
     "@calder/core": "workspace:*",
-    "@calder/sdk": "workspace:*",
+    "calder-sdk": "workspace:*",
     "@coral-xyz/anchor": "0.31.1",
     "@pythnetwork/pyth-solana-receiver": "0.17.0",
     "@solana/spl-token": "0.4.14",

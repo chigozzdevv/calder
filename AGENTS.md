@@ -15,7 +15,7 @@ The live deployment is on devnet: program `9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kA
 | `contracts/programs/calder` | Anchor program. Instructions in `src/instructions/`, math in `src/math/`, limits in `src/constants.rs`. |
 | `contracts/tests` | Program integration tests (`pnpm test:perps`, `pnpm test:events`). |
 | `packages/core` | TypeScript copy of the program's math. Must match the program. |
-| `packages/sdk` | `@calder/sdk`. `src/generated/` holds the IDL and its types. |
+| `packages/sdk` | `calder-sdk`. `src/generated/` holds the IDL and its types. |
 | `packages/bindings` | Loads the IDL for the server. |
 | `vectors` | Test cases both the program and `packages/core` must pass. |
 | `client` | Next.js app. API routes in `src/app/api`, server-side transaction building in `src/server`, docs in `src/components/docs`. |

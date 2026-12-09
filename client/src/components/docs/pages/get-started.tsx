@@ -61,7 +61,7 @@ export function Overview() {
       <Table
         head={["Path", "Use it when"]}
         rows={[
-          [<C key="sdk">@calder/sdk</C>, "Your backend runs Node.js and can sign with an Anchor wallet. It registers apps, authorizes orders and binds perps and event claims."],
+          [<C key="sdk">calder-sdk</C>, "Your backend runs Node.js and can sign with an Anchor wallet. It registers apps, authorizes orders and binds perps and event claims."],
           ["Anchor client", "You need an instruction the SDK doesn't wrap, such as creating markets or vault deposits, or a browser wallet must sign the trade."],
           ["Rust CPI", "Your app is a Solana program and signs each call with its app address."],
         ]}
@@ -109,17 +109,7 @@ export function Quickstart() {
 
       <Steps>
         <Step title="Install">
-          <P>
-            <C>@calder/sdk</C> is not on npm yet. Pack it from the repository and install the tarball in your app.
-          </P>
-          <Code lang="bash">{`
-git clone https://github.com/chigozzdevv/calder.git
-cd calder && pnpm install
-cd packages/sdk && npm pack   # writes calder-sdk-0.1.0.tgz
-
-cd /path/to/your-app
-npm install /path/to/calder/packages/sdk/calder-sdk-0.1.0.tgz @coral-xyz/anchor @solana/web3.js
-`}</Code>
+          <Code lang="bash">{`npm install calder-sdk @coral-xyz/anchor @solana/web3.js`}</Code>
         </Step>
 
         <Step title="Create a client">
@@ -127,7 +117,7 @@ npm install /path/to/calder/packages/sdk/calder-sdk-0.1.0.tgz @coral-xyz/anchor 
 import { readFileSync } from "node:fs";
 import { Wallet } from "@coral-xyz/anchor";
 import { Keypair } from "@solana/web3.js";
-import { createCalder } from "@calder/sdk";
+import { createCalder } from "calder-sdk";
 
 export const loadKeypair = (path: string) =>
   Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(path, "utf8"))));

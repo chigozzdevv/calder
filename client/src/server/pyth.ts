@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { Wallet } from "@coral-xyz/anchor";
-import { pythPriceSource } from "@calder/sdk";
+import { pythPriceSource } from "calder-sdk";
 import { Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web3.js";
 import type { Signer, VersionedTransaction } from "@solana/web3.js";
 import { getPythPayerKeypair, getServerConfig } from "./env";

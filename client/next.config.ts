@@ -9,7 +9,7 @@ const config: NextConfig = {
   transpilePackages: ["@calder/core"],
   serverExternalPackages: [
     "@calder/bindings",
-    "@calder/sdk",
+    "calder-sdk",
     "@coral-xyz/anchor",
     "@pythnetwork/pyth-solana-receiver",
     "@solana/spl-token",

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { Wallet } from "@coral-xyz/anchor";
-import { createCalder } from "@calder/sdk";
+import { createCalder } from "calder-sdk";
 import { PublicKey } from "@solana/web3.js";
 import { network, port, requireEnv, reviewedMarkets } from "../common/config.ts";
 import { loadKeypair } from "../common/signer.ts";

@@ -252,7 +252,7 @@ export function PythPrices() {
 
       <H2>Pick an update with the SDK</H2>
       <Code lang="ts">{`
-import { pythPriceSource } from "@calder/sdk";
+import { pythPriceSource } from "calder-sdk";
 
 const priceSource = pythPriceSource(connection, {
   feedId, // 32-byte Pyth feed ID

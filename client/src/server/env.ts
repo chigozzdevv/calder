@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import type { Network } from "@calder/sdk";
+import type { Network } from "calder-sdk";
 
 const SOL_PYTH_FEED_ID_DEFAULT = "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
 

@@ -1,7 +1,7 @@
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { BN } from "@coral-xyz/anchor";
 import { loadCalderProgram } from "@calder/bindings";
-import type { VenueUpdate } from "@calder/sdk";
+import type { VenueUpdate } from "calder-sdk";
 import type { Keypair } from "@solana/web3.js";
 import type { BookLevel, CandleInterval, CandlePoint, OrderBookSnapshot } from "@/lib/types";
 import { intervalSeconds } from "@/lib/chart-range";

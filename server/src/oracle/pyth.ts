@@ -3,7 +3,7 @@ import https from "node:https";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 import { Wallet } from "@coral-xyz/anchor";
-import { createCalder, pythPriceSource } from "@calder/sdk";
+import { createCalder, pythPriceSource } from "calder-sdk";
 import { PublicKey } from "@solana/web3.js";
 import type { Signer, VersionedTransaction } from "@solana/web3.js";
 import { network, requireEnv } from "../common/config.ts";

@@ -146,7 +146,7 @@ export const sections: DocSection[] = [
       {
         slug: ["reference", "sdk"],
         title: "SDK",
-        description: "Every export of @calder/sdk, its arguments and what it returns.",
+        description: "Every export of calder-sdk, its arguments and what it returns.",
       },
       {
         slug: ["reference", "instructions"],

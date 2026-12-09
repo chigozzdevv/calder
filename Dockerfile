@@ -3,7 +3,7 @@ WORKDIR /app
 RUN npm install -g pnpm@12.3.4
 COPY . .
 RUN pnpm install --frozen-lockfile \
-  && pnpm --filter @calder/sdk build \
+  && pnpm --filter calder-sdk build \
   && pnpm --filter @calder/client build
 ENV NODE_ENV=production
 WORKDIR /app/client

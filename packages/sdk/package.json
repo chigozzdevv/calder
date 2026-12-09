@@ -1,9 +1,23 @@
 {
-  "name": "@calder/sdk",
+  "name": "calder-sdk",
   "version": "0.1.0",
   "type": "module",
   "description": "TypeScript SDK for integrating Solana apps with Calder",
-  "files": ["dist"],
+  "homepage": "https://calder-markets.web.app/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chigozzdevv/calder.git",
+    "directory": "packages/sdk"
+  },
+  "keywords": [
+    "solana",
+    "perps",
+    "prediction-markets",
+    "calder"
+  ],
+  "files": [
+    "dist"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -18,8 +32,12 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts"
   },
-  "publishConfig": { "access": "public" },
-  "engines": { "node": ">=25.6.0" },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=25.6.0"
+  },
   "dependencies": {
     "@coral-xyz/anchor": "0.31.1",
     "@solana/spl-token": "0.4.14",

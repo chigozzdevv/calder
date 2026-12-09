@@ -6,7 +6,7 @@ Apps list markets on Calder and approve their users' trades. Calder prices each 
 
 Live on Solana devnet.
 
-[Web app](https://calder-markets.web.app) · [Developer docs](https://calder-markets.web.app/docs) · [Program on Solana Explorer](https://explorer.solana.com/address/9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1?cluster=devnet) · [Agent guide](AGENTS.md)
+[Web app](https://calder-markets.web.app) · [Developer docs](https://calder-markets.web.app/docs) · [SDK on npm](https://www.npmjs.com/package/calder-sdk) · [Program on Solana Explorer](https://explorer.solana.com/address/9aoAZYDb1nEBgymJ96EBze4iRmM6WnKfma2kAPVUS7m1?cluster=devnet) · [Agent guide](AGENTS.md)
 
 ## How it works
 
@@ -58,7 +58,7 @@ calder/
 ├── packages/
 │   ├── core/       Off-chain copy of the program's math
 │   ├── bindings/   Program types and IDL loader
-│   └── sdk/        TypeScript SDK for apps (@calder/sdk)
+│   └── sdk/        TypeScript SDK for apps, published as calder-sdk
 ├── client/         Next.js web app, API routes and developer docs
 ├── server/         Keeper, resolver, Polymarket relayer, listing signer
 ├── indexer/        Indexes Calder events into MongoDB
@@ -71,7 +71,7 @@ Requires Node.js 25.6+ and pnpm 12.3.4. Building the program also needs Rust, th
 
 ```sh
 pnpm install
-pnpm --filter @calder/sdk build
+pnpm --filter calder-sdk build
 cp .env.example .env        # set CALDER_RPC_URL, PYTH_API_KEY and keypair paths
 pnpm --filter @calder/client dev
 ```
@@ -108,4 +108,3 @@ pnpm test:perps && pnpm test:events                              # program integ
 - Devnet only. The program has not been audited.
 - Polymarket is the only event venue.
 - Binary markets on Pyth prices exist in the program, but the web app doesn't list them.
-- `@calder/sdk` is not on npm yet. Build it from `packages/sdk`, or run `npm pack` there and install the tarball.

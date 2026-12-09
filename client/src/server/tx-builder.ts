@@ -6,7 +6,7 @@ import {
   authorizeClaim,
   authorizePerp,
   type Network,
-} from "@calder/sdk";
+} from "calder-sdk";
 import {
   EVENT_LIMITS,
   PRICE_SCALE,

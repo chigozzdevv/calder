@@ -5,7 +5,7 @@ export function SdkReference() {
   return (
     <>
       <P>
-        <C>@calder/sdk</C> targets Node.js 25.6 or later and ships the Calder IDL. Amounts are <C>bigint</C> in base units; Anchor
+        <C>calder-sdk</C> targets Node.js 25.6 or later and ships the Calder IDL. Amounts are <C>bigint</C> in base units; Anchor
         accounts it returns use <C>BN</C>.
       </P>
 
@@ -113,7 +113,7 @@ export function InstructionsReference() {
   return (
     <>
       <P>
-        Names are as the Anchor TypeScript client exposes them. The IDL ships with <C>@calder/sdk</C>. Arguments marked optional in the
+        Names are as the Anchor TypeScript client exposes them. The IDL ships with <C>calder-sdk</C>. Arguments marked optional in the
         IDL take <C>null</C>.
       </P>
       {instructionGroups.map((group) => (

@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@calder/bindings": "workspace:*",
-    "@calder/sdk": "workspace:*",
+    "calder-sdk": "workspace:*",
     "@coral-xyz/anchor": "0.31.1",
     "@pythnetwork/pyth-solana-receiver": "0.17.0",
     "@solana/web3.js": "1.98.4"

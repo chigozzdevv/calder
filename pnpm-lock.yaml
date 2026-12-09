@@ -136,9 +136,6 @@ importers:
       '@calder/core':
         specifier: workspace:*
         version: link:../packages/core
-      '@calder/sdk':
-        specifier: workspace:*
-        version: link:../packages/sdk
       '@coral-xyz/anchor':
         specifier: 0.31.1
         version: 0.31.1(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
@@ -151,6 +148,9 @@ importers:
       '@solana/web3.js':
         specifier: 1.98.4
         version: 1.98.4(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      calder-sdk:
+        specifier: workspace:*
+        version: link:../packages/sdk
       lightweight-charts:
         specifier: ^5.2.0
         version: 5.3.0
@@ -243,9 +243,6 @@ importers:
       '@calder/bindings':
         specifier: workspace:*
         version: link:../packages/bindings
-      '@calder/sdk':
-        specifier: workspace:*
-        version: link:../packages/sdk
       '@coral-xyz/anchor':
         specifier: 0.31.1
         version: 0.31.1(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
@@ -255,6 +252,9 @@ importers:
       '@solana/web3.js':
         specifier: 1.98.4
         version: 1.98.4(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      calder-sdk:
+        specifier: workspace:*
+        version: link:../packages/sdk
 
 packages:
 
